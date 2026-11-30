@@ -1,15 +1,15 @@
-"""Control del SO-101 follower con un gamepad (PlayStation / Xbox / genérico).
+"""Drive the SO-101 follower with a gamepad (PlayStation / Xbox / generic).
 
-Uso:  .venv/bin/python teleop_gamepad.py
+Usage:  python teleop_gamepad.py
 
-  Stick izq  X  -> shoulder_pan      Stick der  X -> wrist_flex
-  Stick izq  Y  -> shoulder_lift     Stick der  Y -> elbow_flex
-  L1 / R1       -> wrist_roll        L2 / R2      -> cerrar / abrir gripper
-  △ (Y)         -> resync con la posición real
-  □ (X)         -> modo lento on/off
-  Options/Start -> salir (OJO: se apaga el torque, sostené el brazo)
+  Left stick  X -> shoulder_pan      Right stick X -> wrist_flex
+  Left stick  Y -> shoulder_lift     Right stick Y -> elbow_flex
+  L1 / R1       -> wrist_roll        L2 / R2       -> close / open gripper
+  △ (Y)         -> resync with the real position
+  □ (X)         -> slow mode on/off
+  Options/Start -> quit (WARNING: torque turns off, hold the arm)
 
-Si un eje se mueve al revés, cambiá el signo en INVERT.
+If an axis moves the wrong way, flip its sign in INVERT.
 """
 import os
 import sys
@@ -25,21 +25,21 @@ from lerobot.robots.so_follower import SO101Follower, SO101FollowerConfig
 from pygame._sdl2 import controller as sdlc
 
 PORT, ROBOT_ID = "/dev/serial/by-id/usb-1a86_USB_Single_Serial_5C93149907-if00", "my_follower"
-# Calibración versionada en el repo (en el devcontainer HF_HOME es otro volumen)
+# Calibration versioned in the repo (in the devcontainer HF_HOME is a separate volume)
 CALIB_DIR = Path(__file__).parent / "calibration" / "robots" / "so_follower"
-SPEED = 70.0       # unidades/seg a fondo (recorrido total = 200; gripper = 100)
-SLOW = 0.3         # factor del modo lento
+SPEED = 70.0       # units/s at full deflection (full range = 200; gripper = 100)
+SLOW = 0.3         # slow mode factor
 DEADZONE = 0.12
 HZ = 50
 
-INVERT = {  # 1 o -1 para dar vuelta el sentido de cada joint
+INVERT = {  # 1 or -1 to flip the direction of each joint
     "shoulder_pan": 1, "shoulder_lift": -1, "elbow_flex": -1,
     "wrist_flex": 1, "wrist_roll": 1, "gripper": 1,
 }
 LIMITS = {j: (-100.0, 100.0) for j in INVERT}
 LIMITS["gripper"] = (0.0, 100.0)
-# wrist_roll: más allá de ~±170° se traba (medido con test_wrist_roll_seam.py).
-# ±80 = ±144° desde la pose de calibración.
+# wrist_roll: it gets stuck beyond ~±170° (measured by sweeping it in 10° steps).
+# ±80 = ±144° from the calibration pose.
 LIMITS["wrist_roll"] = (-80.0, 80.0)
 
 
@@ -59,7 +59,7 @@ def main():
     pygame.init()
     sdlc.init()
     if sdlc.get_count() == 0 or not sdlc.is_controller(0):
-        sys.exit("No encuentro el gamepad.")
+        sys.exit("Gamepad not found.")
     pad = sdlc.Controller(0)
     print(f"Gamepad: {pad.name}")
 
@@ -79,7 +79,7 @@ def main():
         while True:
             pygame.event.pump()
 
-            def pressed(btn):  # flanco de subida
+            def pressed(btn):  # rising edge
                 now = pad.get_button(btn)
                 was = prev.get(btn, False)
                 prev[btn] = now
@@ -110,12 +110,12 @@ def main():
             robot.send_action({f"{j}.pos": v for j, v in target.items()})
 
             line = "  ".join(f"{j[:8]}={v:6.1f}" for j, v in target.items())
-            print(f"\r{'LENTO ' if slow else 'rápido'} | {line}", end="", flush=True)
+            print(f"\r{'slow' if slow else 'fast'} | {line}", end="", flush=True)
             time.sleep(dt)
     except KeyboardInterrupt:
         pass
     finally:
-        print("\nDesconectando (torque off)...")
+        print("\nDisconnecting (torque off)...")
         robot.disconnect()
 
 

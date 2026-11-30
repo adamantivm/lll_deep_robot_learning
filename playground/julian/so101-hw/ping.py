@@ -1,9 +1,10 @@
-"""Lista los motores Feetech STS3215 del bus con su ID, posición, voltaje y temperatura. Solo lee.
+"""List the Feetech STS3215 motors on the bus with their ID, position, voltage and temperature.
+Read-only.
 
-Uso:  python ping.py
+Usage:  python ping.py
 
-Usa rustypot (el driver que usa LeRobot >= 0.7) directamente, así ve cualquier ID,
-no solo los que espera la configuración del SO-101.
+Uses rustypot (the driver behind LeRobot >= 0.7) directly, so it sees any ID,
+not only the ones the SO-101 configuration expects.
 """
 import rustypot
 
@@ -11,12 +12,12 @@ PORT = "/dev/serial/by-id/usb-1a86_USB_Single_Serial_5C93149907-if00"
 _, STS3215 = rustypot.find_model("sts3215")
 
 with rustypot.Bus(PORT, 1_000_000, 0.05, {}) as bus:
-    found = bus.broadcast_scan(STS3215)  # {id: número de modelo}
+    found = bus.broadcast_scan(STS3215)  # {id: model number}
 
 if not found:
-    raise SystemExit("No respondió ningún motor (¿alimentación de 12 V? ¿cable del bus?)")
+    raise SystemExit("No motor answered (12 V power on? bus cable plugged in?)")
 
-# Para leer registros, el bus tiene que conocer la definición de cada ID
+# To read registers, the bus needs the definition of each ID
 with rustypot.Bus(PORT, 1_000_000, 0.05, {i: STS3215 for i in found}) as bus:
     for i, model in sorted(found.items()):
         pos = bus.read_register(i, "present_position")
