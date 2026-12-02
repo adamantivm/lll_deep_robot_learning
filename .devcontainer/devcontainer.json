@@ -20,6 +20,10 @@
   "workspaceFolder": "${localWorkspaceFolder}",
 
   "runArgs": [
+    // Publish the vr-teleop relay (WebXR page + control WebSocket, shared/vr_teleop/) on the host's
+    // LAN interfaces so a Meta Quest can reach it. In-headset camera streaming (WebRTC, random UDP
+    // ports) does not work through this mapping; it would need --network=host.
+    "-p", "8443:8443",
     // Hot-pluggable hardware: /dev is bind-mounted (below) and these rules allow access by device class,
     // so you can plug/unplug the arm or cameras without rebuilding the container.
     "--device-cgroup-rule=c 166:* rmw", // /dev/ttyACM*  (SO-101 Feetech servo bus adapter)
