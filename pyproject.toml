@@ -20,6 +20,7 @@ dependencies = [
     "scipy>=1.18",
     "imageio>=2.38",
     "imageio-ffmpeg>=0.8",
+    "vr-teleop-kit[relay]",
 ]
 
 [tool.uv]
@@ -33,6 +34,7 @@ package = false
 torch = { index = "pytorch-cu130", marker = "sys_platform == 'linux'" }
 torchvision = { index = "pytorch-cu130", marker = "sys_platform == 'linux'" }
 torchcodec = { index = "pytorch-cu130", marker = "sys_platform == 'linux'" }
+vr-teleop-kit = { path = "shared/vr_teleop/vr-teleop-kit", editable = true }  # git submodule (our fork)
 
 [[tool.uv.index]]
 name = "pytorch-cu130"

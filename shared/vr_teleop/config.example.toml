@@ -1,0 +1,22 @@
+# vr_teleop config. Copy to playground/<you>/vr-teleop.toml and edit.
+# Every key in [teleop] becomes a flag of the kit's teleop script:
+# stale_timeout_s = 0.4  ->  --stale-timeout-s 0.4   (true -> bare flag, list -> repeated flag).
+# See all flags with:  python shared/vr_teleop/vr-teleop-kit/examples/teleop_so101.py --help
+
+[robot]
+# Prefer the stable by-id name: ls /dev/serial/by-id/
+port = "/dev/serial/by-id/usb-1a86_USB_Single_Serial_XXXXXXXXXX-if00"
+# Must match the id you used with lerobot-calibrate.
+id = "my_follower"
+# Folder holding robots/so_follower/<id>.json, relative to the repo root.
+# Leave out to use LeRobot's default (~/.cache/huggingface/lerobot/calibration).
+calibration_dir = "playground/<you>/so101-hw/calibration"
+# joint_signs = "1,1,1,1,1"   # only if a joint moves the wrong way
+
+[relay]
+port = 8443   # must match the port the devcontainer publishes
+
+[teleop]
+hand = "right"            # controller that drives the arm
+stale_timeout_s = 0.4     # pause after this long without controller data (0.2 is too tight on WiFi)
+# gripper_torque_limit = 400   # 0..1000; default 500 (LeRobot). Lower protects printed jaws, grasps weaker.

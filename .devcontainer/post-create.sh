@@ -8,6 +8,9 @@ sudo chown -R "$(id -u):$(id -g)" "$HOME/.cache/uv" "$HOME/.cache/huggingface" "
 
 git lfs install --skip-repo >/dev/null
 
+# Submodules (shared/vr_teleop/vr-teleop-kit) must exist before uv sync installs them.
+git submodule update --init --recursive
+
 echo "==> Installing Python environment (first run downloads PyTorch, takes a few minutes)"
 uv sync
 

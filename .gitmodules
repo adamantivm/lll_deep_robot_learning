@@ -1,0 +1,4 @@
+[submodule "shared/vr_teleop/vr-teleop-kit"]
+	path = shared/vr_teleop/vr-teleop-kit
+	url = https://github.com/adamantivm/vr-teleop-kit.git
+	branch = so101-lerobot-0.7
