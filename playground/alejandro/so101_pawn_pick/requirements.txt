@@ -1,0 +1,4 @@
+# Python 3.12 or newer (lerobot 0.7 needs it).
+# lerobot brings numpy, OpenCV (headless) and PyTorch; [feetech] adds the SO-101 servo driver.
+lerobot[feetech]==0.7.0
+pygame>=2.5.1,<2.7

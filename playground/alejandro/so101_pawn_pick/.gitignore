@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.DS_Store
+.venv/
+dist/
+
+# made on each machine: they belong to one arm, board and camera setup
+pawn_pick_calibration.json
+pick_logs/
+snapshots/
+*.csv
