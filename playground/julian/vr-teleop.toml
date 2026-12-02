@@ -1,0 +1,13 @@
+# Julian's SO-101 follower. Template: shared/vr_teleop/config.example.toml
+
+[robot]
+port = "/dev/serial/by-id/usb-1a86_USB_Single_Serial_5C93149907-if00"
+id = "my_follower"
+calibration_dir = "playground/julian/so101-hw/calibration"
+
+[relay]
+port = 8443
+
+[teleop]
+hand = "right"
+stale_timeout_s = 0.4
