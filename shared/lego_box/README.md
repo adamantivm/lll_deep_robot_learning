@@ -1,0 +1,34 @@
+# Lego box
+
+Teleoperate an SO-101, record demonstrations of picking a Lego block and putting it in a box, and
+train a policy (SmolVLA, with ACT as a baseline) on them. Why and how: [PLAN.md](PLAN.md).
+Work in progress: only the setup check exists so far.
+
+## Start
+
+1. Copy the config template into your own folder and fill it in:
+
+   ```bash
+   cp shared/lego_box/config.example.toml playground/<you>/lego_box.toml
+   ```
+
+   Find your ports with `ls /dev/serial/by-id/` and your cameras with `ls /dev/v4l/by-id/`
+   (use the `-video-index0` entries).
+
+2. Log in to Hugging Face once, with a token that has write access: `hf auth login`.
+
+3. Check everything. This never moves the arm:
+
+   ```bash
+   python shared/lego_box/check_setup.py --config playground/<you>/lego_box.toml
+   ```
+
+   It checks the config, the robot (and leader) ports and calibration files, that both cameras give
+   640×480 at 30 fps, and the Hub login. Camera snapshots land in `outputs/lego_box/check/`: look
+   at them to make sure `top` and `wrist` are the right way round.
+
+## Fixed settings
+
+Camera names (`top`, `wrist`), resolution, fps, joint units and the task text are the same for
+everyone and live in [common.py](common.py), so that all datasets can be merged. Don't change them
+in your config. Talk to the team first, because changing them makes old datasets incompatible.

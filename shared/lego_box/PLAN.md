@@ -32,7 +32,7 @@ are fixed in the shared code, not in personal configs:
 
 | Setting | Value | Why |
 |---|---|---|
-| Joint units | `use_degrees=True` | The VR recorder hard-codes it. Stock `lerobot-record` defaults to the −100…100 range, so leader-arm users must pass `--robot.use_degrees=true` (the wrapper does this). |
+| Joint units | `use_degrees=True` | The default for the SO-101 follower and leader in LeRobot 0.7, and hard-coded in the VR recorder. Older LeRobot versions or `--robot.use_degrees=false` record in a −100…100 range instead, which merges without error but means something else. Our wrappers pin it. |
 | Camera names | `top`, `wrist` | They become the dataset's feature names. |
 | Camera format | 640×480, 30 fps | Same for every camera and every setup. |
 | Task text | "Pick up the Lego block and put it in the box" | SmolVLA reads it. |

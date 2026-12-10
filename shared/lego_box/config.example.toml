@@ -1,0 +1,32 @@
+# Personal config for shared/lego_box. Copy it to playground/<you>/lego_box.toml and fill it in.
+# Relative paths are relative to the repo root. Settings that must be the same for everyone
+# (fps, resolution, camera names, joint units, task text) are fixed in common.py, not here.
+
+[setup]
+# Short name for this person + environment. It ends up in dataset names, so keep it simple
+# (letters, digits, underscores). Use a new name when the environment changes a lot.
+name = "alice_desk"
+notes = "White table, window on the left, overhead camera on a clamp about 60 cm above the table."
+
+[robot]
+port = "/dev/serial/by-id/usb-1a86_USB_Single_Serial_XXXXXXXXXX-if00"
+id = "my_follower"
+# Root folder: LeRobot reads <calibration_dir>/robots/so_follower/<id>.json
+calibration_dir = "playground/alice/so101-hw/calibration"
+
+[teleop]
+type = "vr"                           # "vr" (Meta Quest) or "leader" (leader arm)
+vr_config = "playground/alice/vr-teleop.toml"      # for type = "vr"
+# For type = "leader": LeRobot reads <calibration_dir>/teleoperators/so_leader/<id>.json
+# leader_port = "/dev/serial/by-id/usb-1a86_USB_Single_Serial_YYYYYYYYYY-if00"
+# leader_id = "my_leader"
+# leader_calibration_dir = "playground/alice/so101-hw/calibration"
+
+[cameras]
+# Stable names from /dev/v4l/by-id (not /dev/videoN, which changes when you re-plug).
+top = "/dev/v4l/by-id/usb-XXXX-video-index0"      # overhead, sees the whole work area
+wrist = "/dev/v4l/by-id/usb-YYYY-video-index0"    # on the gripper
+
+[hub]
+# Hugging Face user or organization that owns the dataset and model repos.
+user = "alice"
