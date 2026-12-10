@@ -18,7 +18,9 @@ WIDTH, HEIGHT = 640, 480
 CAMERA_NAMES = ("top", "wrist")
 TASK = "Pick up the Lego block and put it in the box"
 USE_DEGREES = True  # LeRobot 0.7 default; pinned so it can never silently change
-FOURCC = "MJPG"  # two 640x480 streams at 30 fps fit on one USB 2 bus only when compressed
+# Default USB video format. Not part of the dataset (frames are stored decoded), so a camera can
+# override it in the personal config, e.g. a Logitech C270 whose MJPG stream is corrupt.
+DEFAULT_FOURCC = "MJPG"
 
 
 class ConfigError(Exception):
@@ -38,7 +40,8 @@ class Config:
     leader_port: str | None
     leader_id: str | None
     leader_calibration_dir: Path | None
-    cameras: dict[str, str]
+    cameras: dict[str, str]  # name -> device path
+    camera_fourcc: dict[str, str]  # name -> USB video format
     hf_user: str
 
     @property
@@ -88,10 +91,19 @@ def load_config(path: str | Path) -> Config:
         for key in ("leader_port", "leader_id", "leader_calibration_dir"):
             need("teleop", key)
 
-    cameras = {name: need("cameras", name) for name in CAMERA_NAMES}
-    extra = set(raw.get("cameras", {})) - set(CAMERA_NAMES)
+    raw_cameras = raw.get("cameras", {})
+    extra = set(raw_cameras) - set(CAMERA_NAMES)
     if extra:
         raise ConfigError(f"{path}: unknown cameras {sorted(extra)}; the names are fixed: {CAMERA_NAMES}")
+    cameras, camera_fourcc = {}, {}
+    for name in CAMERA_NAMES:
+        entry = raw_cameras.get(name)
+        if isinstance(entry, str):  # top = "/dev/v4l/by-id/..."
+            entry = {"device": entry}
+        if not isinstance(entry, dict) or not entry.get("device"):
+            raise ConfigError(f'{path}: missing [cameras] {name} (a device path, or {{ device = "...", fourcc = "YUYV" }})')
+        cameras[name] = str(entry["device"])
+        camera_fourcc[name] = str(entry.get("fourcc", DEFAULT_FOURCC)).upper()
 
     return Config(
         path=path,
@@ -106,17 +118,29 @@ def load_config(path: str | Path) -> Config:
         leader_id=teleop.get("leader_id"),
         leader_calibration_dir=_repo_path(teleop.get("leader_calibration_dir")),
         cameras=cameras,
+        camera_fourcc=camera_fourcc,
         hf_user=need("hub", "user"),
     )
 
 
 def camera_configs(cfg: Config) -> dict:
-    """LeRobot camera configs for the fixed names, resolution and fps."""
+    """LeRobot camera configs for the fixed names, resolution and fps.
+
+    Forces OpenCV's V4L2 backend (LeRobot's default lets OpenCV pick one, which made a Logitech C270
+    miss LeRobot's 1 s warmup) and allows 2 s of warmup for cameras that are slow to start.
+    """
+    from lerobot.cameras.configs import Cv2Backends
     from lerobot.cameras.opencv import OpenCVCameraConfig
 
     return {
         name: OpenCVCameraConfig(
-            index_or_path=Path(device), fps=FPS, width=WIDTH, height=HEIGHT, fourcc=FOURCC
+            index_or_path=Path(device),
+            fps=FPS,
+            width=WIDTH,
+            height=HEIGHT,
+            fourcc=cfg.camera_fourcc[name],
+            backend=Cv2Backends.V4L2,
+            warmup_s=2,
         )
         for name, device in cfg.cameras.items()
     }
