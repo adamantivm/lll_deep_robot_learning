@@ -71,7 +71,7 @@ def check_vr_config(cfg) -> None:
         report("OK", "VR teleop config", f"{cfg.vr_config} (same robot port and id)")
 
 
-def check_camera(name: str, cam_cfg, seconds: float = 2.0) -> None:
+def check_camera(name: str, cam_cfg, seconds: float = 3.0) -> None:
     import cv2
     from lerobot.cameras.opencv import OpenCVCamera
 
@@ -89,7 +89,8 @@ def check_camera(name: str, cam_cfg, seconds: float = 2.0) -> None:
             n += 1
         fps = n / (time.perf_counter() - t0)
     except Exception as e:  # noqa: BLE001 (report any camera failure the same way)
-        report("FAIL", f"camera {name}", f"{device}: {type(e).__name__}: {e}")
+        hint = " (if this keeps happening, try fourcc = \"YUYV\", see config.example.toml)" if cam_cfg.fourcc == "MJPG" else ""
+        report("FAIL", f"camera {name}", f"{device} ({cam_cfg.fourcc}): {type(e).__name__}: {e}{hint}")
         return
     finally:
         if cam.is_connected:
@@ -99,7 +100,7 @@ def check_camera(name: str, cam_cfg, seconds: float = 2.0) -> None:
     snapshot = OUTPUTS / "check" / f"{name}.jpg"
     cv2.imwrite(str(snapshot), cv2.cvtColor(frame, cv2.COLOR_RGB2BGR))
     h, w = frame.shape[:2]
-    detail = f"{w}x{h}, measured {fps:.1f} fps, snapshot {snapshot.relative_to(OUTPUTS.parents[1])}"
+    detail = f"{w}x{h} {cam_cfg.fourcc}, measured {fps:.1f} fps, snapshot {snapshot.relative_to(OUTPUTS.parents[1])}"
     if (w, h) != (WIDTH, HEIGHT):
         report("FAIL", f"camera {name}", detail + f" (need {WIDTH}x{HEIGHT})")
     elif fps < FPS - 1:
