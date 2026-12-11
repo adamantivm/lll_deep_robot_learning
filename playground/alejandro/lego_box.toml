@@ -1,0 +1,34 @@
+# Personal config for shared/lego_box. Copy it to playground/<you>/lego_box.toml and fill it in.
+# Relative paths are relative to the repo root. Settings that must be the same for everyone
+# (fps, resolution, camera names, joint units, task text) are fixed in common.py, not here.
+
+[setup]
+# Short name for this person + environment. It ends up in dataset names, so keep it simple
+# (letters, digits, underscores). Use a new name when the environment changes a lot.
+name = "cucu_desk"
+notes = "White table, window on the right, overhead camera on a clamp about 50 cm above the table."
+
+[robot]
+port = "/dev/tty.usbmodem5B901030271"
+id = "SO101"
+# Root folder: LeRobot reads <calibration_dir>/robots/so_follower/<id>.json
+calibration_dir = "/Users/amarcu/.cache/huggingface/lerobot/calibration"
+
+[teleop]
+type = "leader"                           # "vr" (Meta Quest) or "leader" (leader arm)
+# vr_config = "playground/alice/vr-teleop.toml"      # for type = "vr"
+# For type = "leader": LeRobot reads <calibration_dir>/teleoperators/so_leader/<id>.json
+leader_port = "/dev/tty.usbmodem5B901011091"
+leader_id = "SO101"
+leader_calibration_dir = "/Users/amarcu/.cache/huggingface/lerobot/calibration"
+
+[cameras]
+# Stable names from /dev/v4l/by-id (not /dev/videoN, which changes when you re-plug).
+# The USB video format defaults to MJPG. If check_setup.py reports timeouts, corrupt JPEG or low fps
+# for a camera, try YUYV, written as: top = { device = "/dev/v4l/by-id/...", fourcc = "YUYV" }
+top = "0x110000046d08e5"                        # overhead, sees the whole work area
+wrist = "0x1200001e458022"                      # on the gripper
+
+[hub]
+# Hugging Face user or organization that owns the dataset and model repos.
+user = "amarcu78"

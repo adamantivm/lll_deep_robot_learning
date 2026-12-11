@@ -5,7 +5,7 @@ description = "Team playground for robot learning (SO-101, LeRobot, MuJoCo)"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     # LeRobot with Feetech servo support (SO-100/SO-101), gamepad teleop (pygame) and training extras
-    "lerobot[feetech,gamepad,training]>=0.7",
+    "lerobot[feetech,gamepad,smolvla,training]>=0.7",
     # Listed explicitly so they come from the CUDA index below
     "torch",
     "torchvision",
