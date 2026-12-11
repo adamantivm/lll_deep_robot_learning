@@ -17,10 +17,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import (  # noqa: E402
     FPS,
     HEIGHT,
+    MAC,
     OUTPUTS,
     WIDTH,
     ConfigError,
-    camera_configs,
+    camera_config,
     config_arg_parser,
     load_config,
 )
@@ -38,6 +39,9 @@ def check_port(label: str, port: str | None) -> None:
         return
     if not Path(port).exists():
         report("FAIL", label, f"{port} does not exist (plugged in and powered?)")
+    elif MAC:
+        # macOS has no /dev/serial/by-id/; its /dev/tty.usbmodem<serial> names are already stable.
+        report("OK", label, port)
     elif not port.startswith("/dev/serial/by-id/"):
         report("WARN", label, f"{port} works, but a /dev/serial/by-id/ path survives re-plugging")
     else:
@@ -71,14 +75,21 @@ def check_vr_config(cfg) -> None:
         report("OK", "VR teleop config", f"{cfg.vr_config} (same robot port and id)")
 
 
-def check_camera(name: str, cam_cfg, seconds: float = 3.0) -> None:
+def check_camera(cfg, name: str, seconds: float = 3.0) -> None:
     import cv2
     from lerobot.cameras.opencv import OpenCVCamera
 
-    device = str(cam_cfg.index_or_path)
-    if not Path(device).exists():
+    device = cfg.cameras[name]
+    if not MAC and not Path(device).exists():
         report("FAIL", f"camera {name}", f"{device} does not exist (plugged in? see ls /dev/v4l/by-id)")
         return
+    try:
+        cam_cfg = camera_config(cfg, name)
+    except ConfigError as e:
+        report("FAIL", f"camera {name}", str(e))
+        return
+    # On macOS the format is chosen by the OS; show the OpenCV index the unique ID resolved to.
+    fmt = f"index {cam_cfg.index_or_path}" if MAC else cam_cfg.fourcc
     cam = OpenCVCamera(cam_cfg)
     try:
         cam.connect()
@@ -89,8 +100,18 @@ def check_camera(name: str, cam_cfg, seconds: float = 3.0) -> None:
             n += 1
         fps = n / (time.perf_counter() - t0)
     except Exception as e:  # noqa: BLE001 (report any camera failure the same way)
-        hint = " (if this keeps happening, try fourcc = \"YUYV\", see config.example.toml)" if cam_cfg.fourcc == "MJPG" else ""
-        report("FAIL", f"camera {name}", f"{device} ({cam_cfg.fourcc}): {type(e).__name__}: {e}{hint}")
+        if MAC and isinstance(e, ConnectionError):  # could not open: usually no camera access
+            hint = (
+                " (macOS asks for camera access on the first run: allow it for your terminal and run"
+                " again, or turn it on in System Settings > Privacy & Security > Camera)"
+            )
+        elif MAC and isinstance(e, TimeoutError):  # opened, but no frame within the warmup
+            hint = " (a USB camera can be slow on its first start: run the check again; if it keeps failing, try another cable or port)"
+        elif cam_cfg.fourcc == "MJPG":
+            hint = " (if this keeps happening, try fourcc = \"YUYV\", see config.example.toml)"
+        else:
+            hint = ""
+        report("FAIL", f"camera {name}", f"{device} ({fmt}): {type(e).__name__}: {e}{hint}")
         return
     finally:
         if cam.is_connected:
@@ -100,7 +121,7 @@ def check_camera(name: str, cam_cfg, seconds: float = 3.0) -> None:
     snapshot = OUTPUTS / "check" / f"{name}.jpg"
     cv2.imwrite(str(snapshot), cv2.cvtColor(frame, cv2.COLOR_RGB2BGR))
     h, w = frame.shape[:2]
-    detail = f"{w}x{h} {cam_cfg.fourcc}, measured {fps:.1f} fps, snapshot {snapshot.relative_to(OUTPUTS.parents[1])}"
+    detail = f"{w}x{h} {fmt}, measured {fps:.1f} fps, snapshot {snapshot.relative_to(OUTPUTS.parents[1])}"
     if (w, h) != (WIDTH, HEIGHT):
         report("FAIL", f"camera {name}", detail + f" (need {WIDTH}x{HEIGHT})")
     elif fps < FPS - 1:
@@ -154,8 +175,8 @@ def main() -> int:
     else:
         check_port("leader port", cfg.leader_port)
         check_file("leader calibration", cfg.leader_calibration_file, "Run lerobot-calibrate for the leader arm.")
-    for name, cam_cfg in camera_configs(cfg).items():
-        check_camera(name, cam_cfg)
+    for name in cfg.cameras:
+        check_camera(cfg, name)
     check_hub(cfg)
 
     counts = {s: sum(r[0] == s for r in results) for s in ("OK", "WARN", "FAIL")}

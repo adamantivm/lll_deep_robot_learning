@@ -15,6 +15,10 @@ Work in progress: only the setup check exists so far.
    Find your ports with `ls /dev/serial/by-id/` and your cameras with `ls /dev/v4l/by-id/`
    (use the `-video-index0` entries).
 
+   On a Mac, ports are `ls /dev/tty.usbmodem*` and cameras are named by their unique ID: run step 3
+   with the placeholder cameras and the failure lists every camera's name and unique ID. A USB
+   camera's ID depends on the port it is plugged into, so keep each camera in the same port.
+
 2. Log in to Hugging Face once, with a token that has write access: `hf auth login`.
 
 3. Check everything. This never moves the arm:
