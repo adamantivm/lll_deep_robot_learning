@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
+import subprocess
+import sys
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 OUTPUTS = REPO_ROOT / "outputs" / "lego_box"
+# On macOS there is no /dev/v4l/by-id: cameras are named by their AVFoundation unique ID instead.
+MAC = sys.platform == "darwin"
 
 # Fixed for everyone, so that every dataset can be merged with every other one.
 # Changing any of these makes new datasets incompatible with the old ones.
@@ -40,8 +45,8 @@ class Config:
     leader_port: str | None
     leader_id: str | None
     leader_calibration_dir: Path | None
-    cameras: dict[str, str]  # name -> device path
-    camera_fourcc: dict[str, str]  # name -> USB video format
+    cameras: dict[str, str]  # name -> device path (Linux) or unique ID (macOS)
+    camera_fourcc: dict[str, str]  # name -> USB video format (Linux only)
     hf_user: str
 
     @property
@@ -101,7 +106,7 @@ def load_config(path: str | Path) -> Config:
         if isinstance(entry, str):  # top = "/dev/v4l/by-id/..."
             entry = {"device": entry}
         if not isinstance(entry, dict) or not entry.get("device"):
-            raise ConfigError(f'{path}: missing [cameras] {name} (a device path, or {{ device = "...", fourcc = "YUYV" }})')
+            raise ConfigError(f'{path}: missing [cameras] {name} (a device path, on macOS a unique ID, or {{ device = "...", fourcc = "YUYV" }})')
         cameras[name] = str(entry["device"])
         camera_fourcc[name] = str(entry.get("fourcc", DEFAULT_FOURCC)).upper()
 
@@ -123,27 +128,73 @@ def load_config(path: str | Path) -> Config:
     )
 
 
-def camera_configs(cfg: Config) -> dict:
-    """LeRobot camera configs for the fixed names, resolution and fps.
+# Lists the cameras in the order OpenCV's macOS backend numbers them (OpenCV 4.13,
+# cap_avfoundation_mac.mm): AVFoundation's video ("vide") and muxed ("muxx") devices, sorted by
+# uniqueID with NSString compare:, then OpenCV opens devices[index]. JavaScript for Automation
+# reaches AVFoundation without adding pyobjc as a dependency.
+_LIST_MAC_CAMERAS_JS = """
+$.NSBundle.bundleWithPath("/System/Library/Frameworks/AVFoundation.framework").load;
+const C = $.NSClassFromString("AVCaptureDevice");
+const devices = C.devicesWithMediaType("vide").arrayByAddingObjectsFromArray(C.devicesWithMediaType("muxx"));
+const names = {};
+for (const d of devices.js) names[d.uniqueID.js] = d.localizedName.js;
+const ids = devices.valueForKey("uniqueID").sortedArrayUsingSelector("compare:").js.map(s => s.js);
+JSON.stringify(ids.map(id => [id, names[id]]));
+"""
 
-    Forces OpenCV's V4L2 backend (LeRobot's default lets OpenCV pick one, which made a Logitech C270
-    miss LeRobot's 1 s warmup) and allows 2 s of warmup for cameras that are slow to start.
+
+def mac_cameras() -> list[tuple[str, str]]:
+    """(unique ID, name) of every camera on this Mac. A camera's OpenCV index is its position."""
+    try:
+        out = subprocess.run(
+            ["osascript", "-l", "JavaScript", "-e", _LIST_MAC_CAMERAS_JS],
+            capture_output=True, text=True, check=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError) as e:
+        raise ConfigError(f"could not list the cameras: {getattr(e, 'stderr', None) or e}") from e
+    return [(uid, name) for uid, name in json.loads(out)]
+
+
+def mac_camera_index(unique_id: str) -> int:
+    cameras = mac_cameras()
+    ids = [uid for uid, _ in cameras]
+    if unique_id in ids:
+        return ids.index(unique_id)
+    found = "; ".join(f'"{uid}" ({name})' for uid, name in cameras) or "none"
+    raise ConfigError(f"no camera with unique ID {unique_id!r} (plugged in?). Cameras on this Mac: {found}")
+
+
+def camera_config(cfg: Config, name: str):
+    """LeRobot camera config for one camera, with the fixed resolution and fps.
+
+    Linux: the device path, forcing OpenCV's V4L2 backend (LeRobot's default lets OpenCV pick one,
+    which made a Logitech C270 miss LeRobot's 1 s warmup) and the configured USB format.
+    macOS: the unique ID, turned into the index OpenCV's AVFoundation backend opens. Raises
+    ConfigError if no camera has that ID. macOS chooses the USB format itself.
+    Both allow 2 s of warmup for cameras that are slow to start.
     """
     from lerobot.cameras.configs import Cv2Backends
     from lerobot.cameras.opencv import OpenCVCameraConfig
 
-    return {
-        name: OpenCVCameraConfig(
-            index_or_path=Path(device),
-            fps=FPS,
-            width=WIDTH,
-            height=HEIGHT,
-            fourcc=cfg.camera_fourcc[name],
-            backend=Cv2Backends.V4L2,
-            warmup_s=2,
-        )
-        for name, device in cfg.cameras.items()
-    }
+    device = cfg.cameras[name]
+    if MAC:
+        index_or_path, backend, fourcc = mac_camera_index(device), Cv2Backends.AVFOUNDATION, None
+    else:
+        index_or_path, backend, fourcc = Path(device), Cv2Backends.V4L2, cfg.camera_fourcc[name]
+    return OpenCVCameraConfig(
+        index_or_path=index_or_path,
+        fps=FPS,
+        width=WIDTH,
+        height=HEIGHT,
+        fourcc=fourcc,
+        backend=backend,
+        warmup_s=2,
+    )
+
+
+def camera_configs(cfg: Config) -> dict:
+    """LeRobot camera configs for all the cameras (see camera_config)."""
+    return {name: camera_config(cfg, name) for name in cfg.cameras}
 
 
 def config_arg_parser(description: str) -> argparse.ArgumentParser:

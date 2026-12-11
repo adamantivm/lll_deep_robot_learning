@@ -26,6 +26,8 @@ vr_config = "playground/alice/vr-teleop.toml"      # for type = "vr"
 # Stable names from /dev/v4l/by-id (not /dev/videoN, which changes when you re-plug).
 # The USB video format defaults to MJPG. If check_setup.py reports timeouts, corrupt JPEG or low fps
 # for a camera, try YUYV, written as: top = { device = "/dev/v4l/by-id/...", fourcc = "YUYV" }
+# On macOS use the camera's unique ID instead, e.g. top = "0x110000046d08e5" (check_setup.py lists
+# them when one is not found). macOS chooses the USB format itself, so fourcc is ignored there.
 top = "/dev/v4l/by-id/usb-XXXX-video-index0"      # overhead, sees the whole work area
 wrist = "/dev/v4l/by-id/usb-YYYY-video-index0"    # on the gripper
 
