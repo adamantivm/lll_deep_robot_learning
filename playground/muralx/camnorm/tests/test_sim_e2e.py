@@ -199,3 +199,152 @@ def test_clipped_card_is_refused(world, tmp_path):
     cap = CaptureFolder(hot.write_capture(tmp_path / "hot", WRIST_Q, poses=BACKGROUND_Q[:1], known_intrinsics=True))
     with pytest.raises(measure.CalibrationError, match="clipped"):
         calibration.calibrate(cap, world["prof"], tmp_path / "hot.json", arm=hot.arm)
+
+
+# ---- render a raw dataset -------------------------------------------------------------------------------------
+@pytest.fixture(scope="module")
+def rendered(world):
+    from camnorm import render
+
+    from .sim_dataset import record
+
+    raw = record(world["b"], world["tmp"] / "raw_b", episodes=2, frames=12)
+    render.write_stamp(raw, {"rig": "rig_b", "calibration_hash": world["calib"].hash})
+    out = render.render(raw, world["tmp"] / "norm_b", world["prof"], world["calib"], progress=lambda *_: None)
+    return raw, out
+
+
+def test_render_matches_pipeline_up_to_codec_noise(world, rendered):
+    from camnorm import datasets
+
+    raw, out = rendered
+    pipe = Pipeline(world["prof"], world["calib"])
+    for cam in ("top", "wrist"):
+        src = list(datasets.episode_frames(raw, 1, cam))
+        got = list(datasets.episode_frames(out, 1, cam))
+        assert len(src) == len(got) == 12
+        want = np.stack([pipe.process(f, cam) for f in src]).astype(int)
+        err = np.abs(np.stack(got).astype(int) - want)
+        assert err.mean() < 3.0, (cam, err.mean())
+    # Greyed pixels stay grey through the codec (the background threshold has margin over codec noise).
+    _, greyed = pipe.stages(src_top := next(datasets.episode_frames(raw, 0, "top")), "top", with_masks=True)
+    first = next(datasets.episode_frames(out, 0, "top")).astype(int)
+    inner = cv2.erode((greyed["background"] | greyed["region"]).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    assert np.abs(first[inner] - world["prof"].steps.grey).mean() < 3.0
+    assert world["prof"].steps.background_threshold > 4 * np.abs(first[inner] - world["prof"].steps.grey).mean()
+
+
+def test_render_stamps_profile_and_loads_in_lerobot(world, rendered):
+    from lerobot.datasets.lerobot_dataset import LeRobotDataset
+
+    from camnorm import render
+
+    raw, out = rendered
+    assert render.profile_tag(out) == (world["prof"].id, world["prof"].hash)
+    assert render.profile_tag(raw) is None
+    ds = LeRobotDataset(f"local/{out.name}", root=out)
+    item = ds[0]
+    assert tuple(item["observation.images.top"].shape) == (3, 240, 320)
+    np.testing.assert_allclose(item["action"].numpy(), LeRobotDataset(f"local/{raw.name}", root=raw)[0]["action"])
+
+
+def test_render_refuses_wrong_rig_and_normalized_input(world, rendered, tmp_path):
+    from camnorm import render
+
+    raw, out = rendered
+    with pytest.raises(measure.CalibrationError, match="already normalized"):
+        render.render(out, tmp_path / "x", world["prof"], world["calib"])
+    with pytest.raises(measure.CalibrationError, match="recorded on rig"):
+        render.render(raw, tmp_path / "y", world["prof"], world["ref_calib"])
+
+
+def test_viewer_episode_video_and_html(world, rendered):
+    raw, _ = rendered
+    pipe = Pipeline(world["prof"], world["calib"])
+    out = Path(__file__).resolve().parents[4] / "outputs" / "camnorm" / "test_views"
+    paths = viewer.view_episode(pipe, raw, 0, out, html_frames=6,
+                                references={"top": world["ref_top"], "wrist": world["ref_wrist"]})
+    import av
+
+    with av.open(str(paths["video"])) as c:
+        assert sum(1 for _ in c.decode(video=0)) == 12
+    assert paths["html"].read_text().count("data:image/jpeg") == 6
+
+
+# ---- train + inference --------------------------------------------------------------------------------------
+@pytest.fixture(scope="module")
+def trained(world, rendered):
+    from camnorm import train
+
+    _, norm = rendered
+    out = world["tmp"] / "train_out"
+    args = [f"--dataset.repo_id=local/{norm.name}", f"--dataset.root={norm}", "--policy.type=act",
+            "--policy.device=cpu", "--policy.push_to_hub=false", "--policy.dim_model=64", "--policy.n_heads=2",
+            "--policy.dim_feedforward=128", "--policy.n_encoder_layers=1", "--policy.n_decoder_layers=1",
+            "--policy.chunk_size=4", "--policy.n_action_steps=4", "--steps=2", "--batch_size=2", "--save_freq=2",
+            "--num_workers=0", f"--output_dir={out}", "--log_freq=1"]
+    patched = train.train(args, profile_dir=world["tmp"] / "profile")
+    return out, patched
+
+
+def test_train_refuses_raw_dataset(rendered):
+    from camnorm import train
+
+    raw, _ = rendered
+    with pytest.raises(measure.CalibrationError, match="not normalized"):
+        train.check_datasets([raw])
+
+
+def test_checkpoint_normalizes_raw_frames_and_acts(world, trained, monkeypatch):
+    import torch
+    from lerobot.policies.act.modeling_act import ACTPolicy
+    from lerobot.processor.pipeline import DataProcessorPipeline
+
+    out, patched = trained
+    assert patched
+    model_dir = patched[-1]
+    monkeypatch.setenv("CAMNORM_CALIBRATION", str(world["tmp"] / "b_calib.json"))
+    pre = DataProcessorPipeline.from_pretrained(model_dir, config_filename="policy_preprocessor.json")
+    b = world["b"]
+    q = np.array([0.3, -1.0, 0.8, 1.2, 0.0, 0.2])
+    raw_top, raw_wrist = b.top(q), b.wrist(q)
+    to_t = lambda im: torch.from_numpy(im).permute(2, 0, 1)[None].float() / 255.0  # noqa: E731
+    obs = {"observation.images.top": to_t(raw_top), "observation.images.wrist": to_t(raw_wrist),
+           "observation.state": torch.zeros(1, 6)}
+    # The camnorm step alone: exact match with the pipeline.
+    step = pre.steps[0]
+    got = step.observation(dict(obs))
+    pipe = Pipeline(world["prof"], world["calib"])
+    want = pipe.process(raw_top, "top")
+    np.testing.assert_array_equal(np.round(got["observation.images.top"][0].permute(1, 2, 0).numpy() * 255), want)
+    # The whole preprocessor + policy: an action comes out.
+    policy = ACTPolicy.from_pretrained(model_dir)
+    batch = pre(obs)
+    with torch.no_grad():
+        action = policy.select_action(batch)
+    assert action.shape[-1] == 6
+
+
+def test_checkpoint_without_calibration_says_what_to_do(world, trained, monkeypatch):
+    from lerobot.processor.pipeline import DataProcessorPipeline
+    import torch
+
+    monkeypatch.delenv("CAMNORM_CALIBRATION", raising=False)
+    pre = DataProcessorPipeline.from_pretrained(trained[1][-1], config_filename="policy_preprocessor.json")
+    with pytest.raises(RuntimeError, match="CAMNORM_CALIBRATION"):
+        pre.steps[0].observation({"observation.images.top": torch.zeros(1, 3, 480, 640)})
+
+
+def test_checkpoint_refuses_calibration_for_other_profile(world, trained, monkeypatch, tmp_path):
+    from lerobot.processor.pipeline import DataProcessorPipeline
+    import torch
+
+    from camnorm.calibration import RigCalibration
+
+    c = RigCalibration.load(world["tmp"] / "b_calib.json")
+    c.profile_version = 9
+    c.save(tmp_path / "other.json", None)
+    monkeypatch.setenv("CAMNORM_CALIBRATION", str(tmp_path / "other.json"))
+    pre = DataProcessorPipeline.from_pretrained(trained[1][-1], config_filename="policy_preprocessor.json")
+    with pytest.raises(measure.CalibrationError, match="recalibrate"):
+        pre.steps[0].observation({"observation.images.top": torch.zeros(1, 3, 480, 640)})
