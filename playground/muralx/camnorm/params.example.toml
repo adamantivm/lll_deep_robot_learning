@@ -1,0 +1,39 @@
+# Profile parameters: copy, edit, then `python -m camnorm profile create --params <file> --capture <reference capture>`.
+# A profile is frozen once created; to change anything, bump `version` and have every rig recalibrate.
+
+name = "lego_box"
+version = 1
+
+# Base frame, millimetres: x forward from the robot, y to the robot's left, origin at the base.
+# Everything outside region_mm is greyed. Inside keep_mm nothing is greyed by the background mask.
+region_mm = [[-90, -330], [470, -330], [470, 330], [-90, 330]]
+keep_mm = [[-90, -110], [160, -110], [160, 110], [-90, 110]]
+
+[top]
+size = [320, 240]            # canonical overhead frame (width, height)
+# crop_px = [38, 29, 563, 422] # optional: part of the reference camera's undistorted image to keep (x, y, w, h)
+
+[wrist]
+size = [320, 240]
+fov_diag_deg = 80.0          # canonical wrist field of view; every rig's wrist lens must cover it
+pose_tolerance_deg = 5.0     # how close each rig's wrist calibration pose must be to the reference one
+
+[steps]
+geometry = true
+colour = true
+colour_linear = false        # fit the colour correction in linear light (try if gamma-space error is high)
+camera_lock = true
+region_mask = true
+background_mask = true
+grey = 128
+background_threshold = 24    # per-channel difference from the clean plate that counts as "not background"
+background_open_px = 3
+background_dilate_px = 7
+arm_mask_dilate_px = 15
+min_arm_free_poses = 2
+
+[joint_map]
+# LeRobot degrees -> model radians: q = sign * radians(deg) + offset. Check with the silhouette overlay
+# (calibration check image arm_silhouettes.png) on the first real rig and fix here if the arm does not line up.
+sign = [1, 1, 1, 1, 1]
+offset_rad = [0, 0, 0, 0, 0]
