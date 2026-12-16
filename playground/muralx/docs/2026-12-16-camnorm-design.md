@@ -289,3 +289,32 @@ These are needed before or during the reference session. They don't change the d
 - **Camera placement guidance:** rigs should keep the overhead camera within a few centimetres and a few degrees of the
   reference. Raised objects shift by about height × the difference in the tangent of the viewing angles, so a 5°
   difference moves a 2 cm block's top by about 2 mm.
+
+## Implementation notes (2026-12-16)
+
+These were settled or changed while building, and the code is the reference for them. The implementation plan is in
+`2026-12-16-camnorm-plan.md`, and the usage guide is in `../camnorm/README.md`.
+
+- **Sheet orientation.** OpenCV's ChArUco board z axis points into the board. A sheet lying face up therefore has
+  board z = base −z: board x points to the robot's left (+y), and board y points forward (+x). The first version
+  printed the sheet mirrored, and the markers didn't decode.
+- **Board defaults.** 7×5 squares, 32 mm squares, `DICT_4X4_50`. Coarser markers read better at 640×480 from about
+  60 cm.
+- **Lens model.** k3 is fixed at 0 by default, and the rational model is opt-in. With views that don't reach the image
+  corners, a free k3 fitted −3.3 in tests and broke undistortion at the edges.
+- **Colour.** Patches with a channel at 250 or above are left out of the fit, and more than 3 such patches refuse the
+  calibration with an exposure message. An affine fit cannot undo clipping: it tints all whites.
+- **Background coverage.** The table touching the base, and the strip behind it as seen from the overhead camera,
+  are covered or hidden by the arm in every pose. They have to be in `keep_mm` or outside `region_mm`, and the
+  refusal message says so. The capture guide asks for the folded start pose as one of the background poses.
+- **Background mask semantics.** It greys pixels that match the plate (desk, static clutter) and keeps pixels that
+  changed (the arm, task objects, anything new).
+- **Checkpoint step.** The step is stored by class path (`camnorm.lerobot_step.CamnormStep`), so LeRobot imports it on
+  load when `playground/muralx` is on `PYTHONPATH`; it is also registered as `camnorm`. Its input can be any layout
+  (CHW/BCHW, float or uint8, any device), and its output has the same layout.
+- **Session drift check.** Phase correlation between the normalized overhead frame and the plate. Both images are made
+  zero-mean inside a feathered mask, because otherwise the shared mask edge dominates and always reports no shift.
+- **Stage viewer** (`view`, added at the user's request). Every stage side by side, with tinted masks and a blend
+  against the reference. Output is a PNG for one frame, and an MP4 plus an HTML slider for an episode.
+- **Joint reading during capture.** The capture tool opens the follower's motor bus, reads `Present_Position`, and
+  closes it with `disable_torque=False`. It writes nothing to the motors.
