@@ -19,4 +19,4 @@ top = { device = "/dev/v4l/by-id/usb-046d_0825_3A0D27E0-video-index0", fourcc = 
 wrist = "/dev/v4l/by-id/usb-Generic_USB_Camera_200901010001-video-index0"
 
 [hub]
-user = "jcerruti"
+user = "lazy-learners-lair"
