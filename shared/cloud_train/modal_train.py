@@ -19,7 +19,8 @@ from pathlib import Path
 import modal
 
 HERE = Path(__file__).resolve().parent
-REPO_ROOT = HERE.parents[1]
+# In the container this file is /root/modal_train.py: only local code may look at the repo.
+REPO_ROOT = HERE.parents[1] if modal.is_local() else HERE
 CACHE = "/cache"  # Modal Volume: HF cache (datasets, base models) and training outputs
 TORCH_INDEX = "https://download.pytorch.org/whl/cu130"  # Modal hosts: driver 580, CUDA 13.0
 
