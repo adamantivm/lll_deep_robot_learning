@@ -13,7 +13,7 @@ at the lowest cost (roughly $1 per ACT run). Nothing runs or bills when not trai
 |---|---|---|
 | **Modal** (serverless functions) | ~$2.50/h A100, ~$1.95/h L40S, per second; **$30/month free credits** per workspace | No machine to manage or forget; image and data cached between runs. |
 | **Hyperstack** (VM via API) | ~$1.35/h A100, ~$0.70–1.00/h L40, per minute | Cheapest per hour; we have $30 of credits. Needs VM create/delete, ~5–8 min setup per run. |
-| Hugging Face Jobs | per minute; GPU prices unconfirmed | Needs a paid HF plan. |
+| Hugging Face Jobs | $0.80/h L4, $1.80/h L40S, $2.50/h A100, per minute (`hf jobs hardware`) | Built into LeRobot 0.7 (`lerobot-train --job.target=<flavor>`), no launcher code; paid from HF credits, no free tier. |
 | RunPod / Vast.ai | cheapest (RTX 4090 ~$0.34–0.69/h) | Marketplace hosts, less reliable. |
 | Local GPU (4 GB) | free | ACT only, slow; SmolVLA doesn't fit well. |
 
@@ -26,7 +26,7 @@ Both **Modal** and **Hyperstack** get a launcher; **Modal first**, Hyperstack la
 
 - Modal: free credits cover our early runs, and there is no VM that can be left running.
   Each person uses their own Modal workspace (own $30/month). Shared state lives on the Hugging
-  Face Hub (`lazy-learners-lair`) and in Weights & Biases, not on Modal.
+  Face Hub (`lazy-learners-lair`), not on Modal.
 - Hyperstack: for bigger runs when credits run out or GPUs are scarce. Same run files, different
   launcher.
 
@@ -34,17 +34,18 @@ Both **Modal** and **Hyperstack** get a launcher; **Modal first**, Hyperstack la
 
 `shared/cloud_train/`, independent of any task:
 
-- **One run file per training run** (TOML, kept in git, e.g. `playground/<you>/runs/<name>.toml`):
+- **One run file per training run** (TOML, kept in git, e.g. `playground/<you>/train_runs/<name>.toml`):
   `[run]` holds the launcher settings (GPU, CPUs, time limit, output repo); `[train]` is passed
   key by key to `lerobot-train` (`policy.type = "act"` → `--policy.type=act`). New LeRobot
   options need no code changes, and the command line stays short:
   `modal run --detach shared/cloud_train/modal_train.py --run <file> [--probe]`
 - **Model** is pushed to `lazy-learners-lair/<run name>` on the Hub, with the run file in it.
-- **Tracking:** Weights & Biases, metrics and config only (`wandb.disable_artifact`, no weights).
-  The run file is logged with each run.
+- **Tracking:** Trackio, LeRobot 0.7's built-in tracker (it replaced wandb): metrics, config and
+  console output, no weights (`trackio.disable_artifact`). The dashboard is a Space in
+  `lazy-learners-lair`, shared by the team.
 - **`--probe`:** trains ~5 minutes, prints steps/s and the estimated cost of the full run.
-- **Modal pieces:** an image built from the repo's `pyproject.toml` / `uv.lock` (same versions as
-  local); a Volume for the HF cache (datasets, base models); secrets for the HF and W&B tokens.
+- **Modal pieces:** an image with LeRobot and PyTorch at the versions locked in `uv.lock` (same as
+  local); a Volume for the HF cache (datasets, base models); a secret for the HF token.
 - **Updating:** a change to the lockfile rebuilds the image on the next run; our own code is copied
   in at each run, so editing scripts needs no rebuild. The image can also pin a LeRobot git commit
   when we need a fix that isn't released.
@@ -55,4 +56,3 @@ Both **Modal** and **Hyperstack** get a launcher; **Modal first**, Hyperstack la
       real cost here.
 - [ ] Hyperstack launcher: same run files; VM via API with cloud-init, always deleted at the end
       (plus a self-delete timer and a `--cleanup` command).
-- [ ] W&B: one shared team (entity) or one per person?
