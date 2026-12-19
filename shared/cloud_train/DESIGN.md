@@ -41,8 +41,9 @@ Both **Modal** and **Hyperstack** get a launcher; **Modal first**, Hyperstack la
   `modal run --detach shared/cloud_train/modal_train.py --run <file> [--probe]`
 - **Model** is pushed to `lazy-learners-lair/<run name>` on the Hub, with the run file in it.
 - **Tracking:** Trackio, LeRobot 0.7's built-in tracker (it replaced wandb): metrics, config and
-  console output, no weights (`trackio.disable_artifact`). The dashboard is a Space in
-  `lazy-learners-lair`, shared by the team.
+  console output, no weights (`trackio.disable_artifact`). **Open:** where the dashboard lives.
+  A free HF organization can't host Trackio's (Gradio) dashboard Space (`402 Payment Required`),
+  so the first run's metrics were lost; see TODO.
 - **`--probe`:** trains ~5 minutes, prints steps/s and the estimated cost of the full run.
 - **Modal pieces:** an image with LeRobot and PyTorch at the versions locked in `uv.lock` (same as
   local); a Volume for the HF cache (datasets, base models); a secret for the HF token.
@@ -50,9 +51,18 @@ Both **Modal** and **Hyperstack** get a launcher; **Modal first**, Hyperstack la
   in at each run, so editing scripts needs no rebuild. The image can also pin a LeRobot git commit
   when we need a fix that isn't released.
 
+## First results (2026-12-19)
+
+ACT on `lazy-learners-lair/lego_box_julian_desk_smoke2` (9 episodes), Modal L40S + 8 CPUs, batch 8:
+
+- 0.072 s/step (~13.6 steps/s); data loading 0.001 s/step, so 8 CPUs are enough; 3.7 GB of GPU memory.
+- Startup ~30 s with the image cached (first image build: a few minutes, once).
+- 5k steps: ~7 min ≈ $0.35 → `lazy-learners-lair/act_lego_box_smoke2`. 20k steps ≈ 25 min ≈ $1.05.
+- The L40S is oversized for ACT; a cheaper GPU (L4) is worth a probe for longer runs.
+
 ## TODO
 
-- [ ] Modal launcher + first ACT run on `lazy-learners-lair/lego_box_julian_desk_smoke2`; record the
-      real cost here.
+- [x] Modal launcher + first ACT run (above).
+- [ ] Trackio dashboard: per-person private Space, public static Space in the org, or no dashboard.
 - [ ] Hyperstack launcher: same run files; VM via API with cloud-init, always deleted at the end
       (plus a self-delete timer and a `--cleanup` command).

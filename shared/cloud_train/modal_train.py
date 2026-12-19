@@ -9,6 +9,7 @@ The model is pushed to the Hub (<hub_org>/<run name>, with run.toml next to it);
 from __future__ import annotations
 
 import datetime as dt
+import os
 import re
 import subprocess
 import sys
@@ -89,7 +90,11 @@ def train(name: str, args: list[str], run_text: str, model_repo: str, probe: boo
     started = time.monotonic()
     first_step_at = None
     step_s: list[float] = []
-    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    # One progress-bar line a minute instead of several a second; LeRobot's step: lines are unchanged.
+    env = {**os.environ, "TQDM_MININTERVAL": "60"}
+    process = subprocess.Popen(
+        command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env
+    )
     try:
         for line in process.stdout:
             print(line, end="", flush=True)
