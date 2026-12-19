@@ -24,7 +24,9 @@ CPU_DEFAULT = 8
 MEMORY_GB_DEFAULT = 32
 TIMEOUT_H_DEFAULT = 6
 HUB_ORG_DEFAULT = "lazy-learners-lair"
-TRACKIO_SPACE_DEFAULT = "lazy-learners-lair/trackio"
+# Public static dashboard, one per person ({user}: the HF user of the token); see DESIGN.md.
+TRACKIO_SPACE_DEFAULT = "lazy-learners-lair/trackio-{user}"
+TRACKIO_PROJECT = "lerobot"
 
 RUN_KEYS = {"name", "gpu", "cpu", "memory_gb", "timeout_h", "hub_org", "private", "trackio_space"}
 OWNED_BY_LAUNCHER = (
@@ -63,7 +65,7 @@ class Run:
     timeout_h: float = TIMEOUT_H_DEFAULT
     hub_org: str = HUB_ORG_DEFAULT
     private: bool = True
-    trackio_space: str = TRACKIO_SPACE_DEFAULT  # "" logs nowhere remote
+    trackio_space: str = TRACKIO_SPACE_DEFAULT  # "" turns tracking off
     train: dict[str, object] = field(default_factory=dict)
 
     @property
@@ -83,11 +85,10 @@ class Run:
             "policy.repo_id": self.model_repo,
             "policy.push_to_hub": True,
             "policy.private": self.private,
+            # Logged locally in the container; the launcher serves and publishes it.
             "trackio.enable": bool(self.trackio_space),
+            "trackio.project": TRACKIO_PROJECT,
         }
-        if self.trackio_space:
-            options["trackio.space_id"] = self.trackio_space
-            options["trackio.private"] = self.private
         options.update(self.train)
         if probe:
             options.update(PROBE_OVERRIDES)

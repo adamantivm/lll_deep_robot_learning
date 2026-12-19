@@ -31,9 +31,27 @@ Train any LeRobot policy on a cloud GPU from a run file. Design and reasoning: [
    modal run --detach shared/cloud_train/modal_train.py --run playground/<you>/train_runs/<name>.toml
    ```
 
-The model ends up at `lazy-learners-lair/<name>` on the Hub (with `run.toml`), and metrics on the
-Trackio dashboard: https://huggingface.co/spaces/lazy-learners-lair/trackio.
-Follow or stop runs at https://modal.com/apps (or `modal app list` / `modal app stop <id>`).
+The model ends up at `lazy-learners-lair/<name>` on the Hub (with `run.toml`).
+Follow or stop runs at https://modal.com/apps (or `modal app list` / `modal app stop <app-id>`).
+
+## Metrics (Trackio)
+
+- **Live, while the run is alive:** the logs print
+  `Live dashboard (public link, while this run is alive): https://….modal.host` at the start and
+  every 10 minutes. Open it if you want; nothing needs to be set up. After disconnecting from a
+  detached run, find the link again on the run's page at https://modal.com/apps, or with:
+
+  ```bash
+  modal app logs <app-id> --tail 1000 | grep "Live dashboard"
+  ```
+
+  (`<app-id>` is the `ap-…` in the "View app at" line, or in `modal app list`.)
+- **After the run:** all your runs, on your public static dashboard
+  https://huggingface.co/spaces/lazy-learners-lair/trackio-<your HF user>, updated when each run ends.
+
+This is an interim setup with known limitations (one dashboard per person, nothing published for
+a run that is stopped or times out, two of your runs at once overwrite each other's history);
+see [DESIGN.md](DESIGN.md#tracking-interim). Set `trackio_space = ""` in `[run]` to turn it off.
 
 The first run builds the image (a few minutes); later runs reuse it until `uv.lock` changes.
 Datasets and base models are cached in the Modal Volume `lerobot-cache`.

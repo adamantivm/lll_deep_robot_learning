@@ -41,15 +41,40 @@ Both **Modal** and **Hyperstack** get a launcher; **Modal first**, Hyperstack la
   `modal run --detach shared/cloud_train/modal_train.py --run <file> [--probe]`
 - **Model** is pushed to `lazy-learners-lair/<run name>` on the Hub, with the run file in it.
 - **Tracking:** Trackio, LeRobot 0.7's built-in tracker (it replaced wandb): metrics, config and
-  console output, no weights (`trackio.disable_artifact`). **Open:** where the dashboard lives.
-  A free HF organization can't host Trackio's (Gradio) dashboard Space (`402 Payment Required`),
-  so the first run's metrics were lost; see TODO.
+  console output, no weights. See "Tracking" below.
 - **`--probe`:** trains ~5 minutes, prints steps/s and the estimated cost of the full run.
 - **Modal pieces:** an image with LeRobot and PyTorch at the versions locked in `uv.lock` (same as
   local); a Volume for the HF cache (datasets, base models); a secret for the HF token.
 - **Updating:** a change to the lockfile rebuilds the image on the next run; our own code is copied
   in at each run, so editing scripts needs no rebuild. The image can also pin a LeRobot git commit
   when we need a fix that isn't released.
+
+## Tracking (interim)
+
+A free HF organization can't host Trackio's live dashboard, a Gradio Space (`402 Payment
+Required`, needs a Team plan), but it can host a **static** one: files in a public bucket, drawn
+by the browser. So:
+
+- **During a run:** Trackio logs to a local database in the container, and a live dashboard
+  runs next to the training, reachable through a Modal tunnel. Its URL is printed at the start
+  and every 10 minutes; open it only if you want to.
+- **After a run:** the person's whole Trackio history is published as a public static dashboard,
+  `lazy-learners-lair/trackio-<hf user>`. The history is kept on that person's Modal Volume.
+
+**Drawbacks.** This is a workaround, likely a dead end; we may replace it with a W&B wrapper
+around LeRobot's tracker:
+
+- No live dashboard you can just open: live charts need the per-run tunnel URL, which lives only
+  as long as the run (and the tunnel, `modal.forward`, is an experimental Modal API).
+- One dashboard per person: runs of different people can't be compared in one place.
+- The static dashboard is rebuilt from scratch on every run, from the history on the person's
+  Modal Volume: two runs of the same person at once overwrite each other's history, and losing
+  the Volume loses the history (only the last published snapshot survives).
+- Published only at the end of a run: a run that times out or is stopped never shows up.
+- Everything is public: the static dashboard, its bucket, and (to anyone with the link) the live URL.
+- Tied to the launcher: a Hyperstack launcher needs its own history store and an SSH tunnel.
+- Trackio is young: fewer features than W&B (no reports, sweeps or alerts we'd rely on), and the
+  extra dashboard process shares the training container.
 
 ## First results (2026-12-19)
 
@@ -63,6 +88,7 @@ ACT on `lazy-learners-lair/lego_box_julian_desk_smoke2` (9 episodes), Modal L40S
 ## TODO
 
 - [x] Modal launcher + first ACT run (above).
-- [ ] Trackio dashboard: per-person private Space, public static Space in the org, or no dashboard.
+- [ ] Replace the interim tracking with something live and shared (e.g. a W&B wrapper) if it
+      gets in the way.
 - [ ] Hyperstack launcher: same run files; VM via API with cloud-init, always deleted at the end
       (plus a self-delete timer and a `--cleanup` command).

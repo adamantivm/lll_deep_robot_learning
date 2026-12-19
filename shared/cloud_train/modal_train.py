@@ -3,14 +3,18 @@
     modal run --detach shared/cloud_train/modal_train.py --run playground/<you>/train_runs/<name>.toml
     modal run shared/cloud_train/modal_train.py --run <file> --probe    # ~5 min: speed + cost estimate
 
-The model is pushed to the Hub (<hub_org>/<run name>, with run.toml next to it); metrics go to Trackio.
+The model is pushed to the Hub (<hub_org>/<run name>, with run.toml next to it). Metrics go to
+Trackio: a live dashboard while the run is alive (its URL is printed in the logs), then a public
+static dashboard per person (DESIGN.md, "Tracking").
 """
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -38,6 +42,13 @@ GPU_PRICE = {
 CPU_CORE_PRICE = 0.047
 MEMORY_GB_PRICE = 0.008
 
+# Trackio: history on the Volume (Trackio's default dir there, $HF_HOME/trackio), worked on from
+# local disk because SQLite doesn't do well on a network volume.
+TRACKIO_HISTORY = f"{CACHE}/hf/trackio"
+TRACKIO_LOCAL = "/tmp/trackio"
+DASHBOARD_PORT = 7860
+LIVE_URL_EVERY_S = 600
+
 PROBE_LOG_LINES = 6  # step_s readings to collect after the first one (warm-up)
 PROBE_MAX_S = 15 * 60
 
@@ -58,7 +69,7 @@ def locked_versions(*names: str) -> dict[str, str]:
 
 if modal.is_local():
     sys.path.insert(0, str(HERE))
-    from runfile import Run, RunFileError, load_run
+    from runfile import TRACKIO_PROJECT, Run, RunFileError, load_run
 
     _v = locked_versions("lerobot", "torch", "torchvision", "torchcodec")
     _torch = [f"{name}=={_v[name]}" for name in ("torch", "torchvision", "torchcodec")]
@@ -80,38 +91,58 @@ app = modal.App("lerobot-train", image=image)
 @app.function(
     volumes={CACHE: cache}, secrets=[modal.Secret.from_name("huggingface")], timeout=24 * 3600
 )
-def train(name: str, args: list[str], run_text: str, model_repo: str, probe: bool) -> dict:
+def train(
+    name: str,
+    args: list[str],
+    run_text: str,
+    model_repo: str,
+    probe: bool,
+    trackio_space: str = "",
+    trackio_project: str = "lerobot",
+) -> dict:
     """Run lerobot-train in the container; returns timing for --probe."""
     stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%d_%H%M%S")
     output_dir = f"{CACHE}/outputs/{name}/{stamp}{'_probe' if probe else ''}"
     command = ["lerobot-train", f"--output_dir={output_dir}", *args]
     print("$ " + " ".join(command), flush=True)
 
+    tracking = bool(trackio_space) and not probe
+    # One progress-bar line a minute instead of several a second; LeRobot's step: lines are unchanged.
+    env = {**os.environ, "TQDM_MININTERVAL": "60", "TRACKIO_DIR": TRACKIO_LOCAL}
+    if tracking and Path(TRACKIO_HISTORY).exists():
+        shutil.copytree(TRACKIO_HISTORY, TRACKIO_LOCAL, dirs_exist_ok=True)
+
     started = time.monotonic()
     first_step_at = None
     step_s: list[float] = []
-    # One progress-bar line a minute instead of several a second; LeRobot's step: lines are unchanged.
-    env = {**os.environ, "TQDM_MININTERVAL": "60"}
-    process = subprocess.Popen(
-        command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env
-    )
-    try:
-        for line in process.stdout:
-            print(line, end="", flush=True)
-            match = re.search(r"\bstep_s:([0-9.]+)", line)
-            if match:
-                first_step_at = first_step_at or time.monotonic()
-                step_s.append(float(match.group(1)))
-            if probe and (
-                len(step_s) > PROBE_LOG_LINES or time.monotonic() - started > PROBE_MAX_S
-            ):
-                process.terminate()
-                break
-        process.wait()
-    finally:
-        if process.poll() is None:
-            process.kill()
-        cache.commit()  # keep downloaded datasets/models for the next run
+    with contextlib.ExitStack() as stack:
+        live_url = _start_live_dashboard(stack, env, trackio_project) if tracking else None
+        url_shown_at = -LIVE_URL_EVERY_S
+        process = subprocess.Popen(
+            command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env
+        )
+        try:
+            for line in process.stdout:
+                print(line, end="", flush=True)
+                if live_url and time.monotonic() - url_shown_at >= LIVE_URL_EVERY_S:
+                    print(f"Live dashboard (public link, while this run is alive): {live_url}")
+                    url_shown_at = time.monotonic()
+                match = re.search(r"\bstep_s:([0-9.]+)", line)
+                if match:
+                    first_step_at = first_step_at or time.monotonic()
+                    step_s.append(float(match.group(1)))
+                if probe and (
+                    len(step_s) > PROBE_LOG_LINES or time.monotonic() - started > PROBE_MAX_S
+                ):
+                    process.terminate()
+                    break
+            process.wait()
+        finally:
+            if process.poll() is None:
+                process.kill()
+            cache.commit()  # keep downloaded datasets/models for the next run
+    if tracking:
+        _publish_tracking(trackio_space, trackio_project)
 
     result = {
         "returncode": process.returncode,
@@ -135,6 +166,66 @@ def train(name: str, args: list[str], run_text: str, model_repo: str, probe: boo
     return result
 
 
+def _start_live_dashboard(stack: contextlib.ExitStack, env: dict, project: str) -> str | None:
+    """Serve Trackio's dashboard from the container through a Modal tunnel; returns its URL."""
+    try:
+        server = subprocess.Popen(
+            ["trackio", "show", "--project", project, "--host", "0.0.0.0", "--no-footer"],
+            env={**env, "GRADIO_SERVER_PORT": str(DASHBOARD_PORT)},
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        stack.callback(server.terminate)
+        tunnel = stack.enter_context(modal.forward(DASHBOARD_PORT))
+        return tunnel.url
+    except Exception as exc:  # noqa: BLE001 - the live view is optional, never fail training
+        print(f"note: no live dashboard ({exc!r})", flush=True)
+        return None
+
+
+def _publish_tracking(space_template: str, project: str) -> None:
+    """Save the Trackio history to the Volume and publish it as the person's static dashboard."""
+    try:
+        os.environ["TRACKIO_DIR"] = TRACKIO_LOCAL  # before importing trackio, which reads it once
+        import trackio
+        from huggingface_hub import HfApi
+        from trackio.sqlite_storage import SQLiteStorage
+
+        _drop_empty_config_dicts(SQLiteStorage.get_project_db_path(project))
+        shutil.copytree(
+            TRACKIO_LOCAL,
+            TRACKIO_HISTORY,
+            dirs_exist_ok=True,
+            ignore=shutil.ignore_patterns("*.lock"),
+        )
+        cache.commit()
+        space_id = space_template.format(user=HfApi().whoami()["name"])
+        trackio.sync(project=project, space_id=space_id, sdk="static", force=True)
+        print(f"Dashboard: https://huggingface.co/spaces/{space_id}", flush=True)
+    except Exception as exc:  # noqa: BLE001 - metrics are optional, never fail the run
+        print(f"warning: tracking not published ({exc!r})", flush=True)
+
+
+def _drop_empty_config_dicts(db_path: Path) -> None:
+    """The static export writes run configs to Parquet, which can't store an empty dict, and
+    LeRobot's config has some (policy.input_features before the dataset fills it, rename_map).
+    Store them as null instead: same information, and the export works."""
+    import json
+    import sqlite3
+
+    def clean(value):
+        if isinstance(value, dict):
+            return {key: None if item == {} else clean(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [clean(item) for item in value]
+        return value
+
+    with contextlib.closing(sqlite3.connect(db_path)) as con, con:
+        for row_id, config in con.execute("SELECT id, config FROM configs").fetchall():
+            cleaned = json.dumps(clean(json.loads(config)))
+            con.execute("UPDATE configs SET config = ? WHERE id = ?", (cleaned, row_id))
+
+
 @app.local_entrypoint()
 def main(run: str, probe: bool = False) -> None:
     try:
@@ -155,7 +246,13 @@ def main(run: str, probe: bool = False) -> None:
         timeout=int(PROBE_MAX_S + 600 if probe else spec.timeout_h * 3600),
     )
     result = function.remote(
-        spec.name, spec.lerobot_args(probe=probe), spec.text, spec.model_repo, probe
+        spec.name,
+        spec.lerobot_args(probe=probe),
+        spec.text,
+        spec.model_repo,
+        probe,
+        trackio_space=spec.trackio_space,
+        trackio_project=TRACKIO_PROJECT,
     )
 
     if not probe:
