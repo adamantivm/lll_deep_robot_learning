@@ -4,7 +4,7 @@ Train any LeRobot policy on a cloud GPU from a run file. Design and reasoning: [
 
 ## One-time setup (Modal)
 
-1. Create a Modal account at https://modal.com and **add a credit card** (Settings → Plan & billing).
+1. Create a Modal account at https://modal.com and **add a credit card** in your workspace settings.
    The free Starter plan gives only $1/month of credits until a card is on file, then $30/month.
 2. `modal setup` — opens the browser and saves a token in `~/.modal.toml`.
    In the devcontainer that file is lost on rebuild: run `modal setup` again.
