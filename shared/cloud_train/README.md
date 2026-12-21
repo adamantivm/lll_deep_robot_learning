@@ -1,0 +1,58 @@
+# cloud_train
+
+Train any LeRobot policy on a cloud GPU from a run file. Design and reasoning: [DESIGN.md](DESIGN.md).
+
+## One-time setup (Modal)
+
+1. Create a Modal account at https://modal.com and **add a credit card** in your workspace settings.
+   The free Starter plan gives only $1/month of credits until a card is on file, then $30/month.
+2. `modal setup` — opens the browser and saves a token in `~/.modal.toml`.
+   In the devcontainer that file is lost on rebuild: run `modal setup` again.
+3. Store your Hugging Face token as a Modal secret (it needs write access to `lazy-learners-lair`,
+   to push models and the Trackio dashboard):
+
+   ```bash
+   modal secret create huggingface HF_TOKEN="$(python -c 'from huggingface_hub import get_token; print(get_token())')"
+   ```
+
+## Run
+
+1. Write a run file, e.g. `playground/<you>/train_runs/<name>.toml`
+   (example: [playground/julian/train_runs/act_lego_box_smoke2.toml](../../playground/julian/train_runs/act_lego_box_smoke2.toml)).
+   `[run]` = launcher settings (see `runfile.py`), `[train]` = `lerobot-train` options.
+2. Probe first (~5–10 min, a few cents): measures speed and estimates the full run's time and cost.
+
+   ```bash
+   modal run shared/cloud_train/modal_train.py --run playground/<you>/train_runs/<name>.toml --probe
+   ```
+
+3. Train. `--detach` keeps it running if your laptop disconnects:
+
+   ```bash
+   modal run --detach shared/cloud_train/modal_train.py --run playground/<you>/train_runs/<name>.toml
+   ```
+
+The model ends up at `lazy-learners-lair/<name>` on the Hub (with `run.toml`).
+Follow or stop runs at https://modal.com/apps (or `modal app list` / `modal app stop <app-id>`).
+
+## Metrics (Trackio)
+
+- **Live, while the run is alive:** the logs print
+  `Live dashboard (public link, while this run is alive): https://….modal.host` at the start and
+  every 10 minutes. Open it if you want; nothing needs to be set up. After disconnecting from a
+  detached run, find the link again on the run's page at https://modal.com/apps, or with:
+
+  ```bash
+  modal app logs <app-id> --tail 1000 | grep "Live dashboard"
+  ```
+
+  (`<app-id>` is the `ap-…` in the "View app at" line, or in `modal app list`.)
+- **After the run:** all your runs, on your public static dashboard
+  https://huggingface.co/spaces/lazy-learners-lair/trackio-<your HF user>, updated when each run ends.
+
+This is an interim setup with known limitations (one dashboard per person, nothing published for
+a run that is stopped or times out, two of your runs at once overwrite each other's history);
+see [DESIGN.md](DESIGN.md#tracking-interim). Set `trackio_space = ""` in `[run]` to turn it off.
+
+The first run builds the image (a few minutes); later runs reuse it until `uv.lock` changes.
+Datasets and base models are cached in the Modal Volume `lerobot-cache`.
