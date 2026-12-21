@@ -11,7 +11,7 @@ at the lowest cost (roughly $1 per ACT run). Nothing runs or bills when not trai
 
 | Option | Cost | Notes |
 |---|---|---|
-| **Modal** (serverless functions) | ~$2.50/h A100, ~$1.95/h L40S, per second; **$30/month free credits** per workspace | No machine to manage or forget; image and data cached between runs. |
+| **Modal** (serverless functions) | ~$2.50/h A100, ~$1.95/h L40S, per second; **$30/month free credits** per workspace (once a card is on file; $1 without) | No machine to manage or forget; image and data cached between runs. |
 | **Hyperstack** (VM via API) | ~$1.35/h A100, ~$0.70–1.00/h L40, per minute | Cheapest per hour; we have $30 of credits. Needs VM create/delete, ~5–8 min setup per run. |
 | Hugging Face Jobs | $0.80/h L4, $1.80/h L40S, $2.50/h A100, per minute (`hf jobs hardware`) | Built into LeRobot 0.7 (`lerobot-train --job.target=<flavor>`), no launcher code; paid from HF credits, no free tier. |
 | RunPod / Vast.ai | cheapest (RTX 4090 ~$0.34–0.69/h) | Marketplace hosts, less reliable. |
