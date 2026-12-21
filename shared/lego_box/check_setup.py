@@ -1,7 +1,7 @@
-"""Check a personal lego_box setup before recording: config, ports, calibration, cameras, Hub login.
+"""Check a setup (setups/<name>/setup.toml) before recording: config, ports, calibration, cameras, Hub login.
 
 Never talks to the motors, so it is safe to run at any time:
-    python shared/lego_box/check_setup.py --config playground/<you>/lego_box.toml
+    python shared/lego_box/check_setup.py --setup <your setup>
 
 Camera snapshots are saved to outputs/lego_box/check/ so you can see what each camera sees.
 """
@@ -70,7 +70,7 @@ def check_vr_config(cfg) -> None:
         if robot.get(key) != ours
     ]
     if mismatches:
-        report("WARN", "VR teleop config", "differs from lego_box.toml: " + "; ".join(mismatches))
+        report("WARN", "VR teleop config", "differs from setup.toml: " + "; ".join(mismatches))
     else:
         report("OK", "VR teleop config", f"{cfg.vr_config} (same robot port and id)")
 
@@ -108,7 +108,7 @@ def check_camera(cfg, name: str, seconds: float = 3.0) -> None:
         elif MAC and isinstance(e, TimeoutError):  # opened, but no frame within the warmup
             hint = " (a USB camera can be slow on its first start: run the check again; if it keeps failing, try another cable or port)"
         elif cam_cfg.fourcc == "MJPG":
-            hint = " (if this keeps happening, try fourcc = \"YUYV\", see config.example.toml)"
+            hint = " (if this keeps happening, try fourcc = \"YUYV\", see setups/setup.example.toml)"
         else:
             hint = ""
         report("FAIL", f"camera {name}", f"{device} ({fmt}): {type(e).__name__}: {e}{hint}")
@@ -161,7 +161,7 @@ def check_hub(cfg) -> None:
 def main() -> int:
     args = config_arg_parser(__doc__.splitlines()[0]).parse_args()
     try:
-        cfg = load_config(args.config)
+        cfg = load_config(args.setup)
     except ConfigError as e:
         report("FAIL", "config", str(e))
         return 1

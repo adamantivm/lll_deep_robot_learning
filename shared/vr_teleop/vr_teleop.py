@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Teleoperate a real SO-101 with a Meta Quest (vr-teleop-kit).
 
-    python shared/vr_teleop/vr_teleop.py --config playground/<you>/vr-teleop.toml
+    python shared/vr_teleop/vr_teleop.py --config setups/<setup>/vr-teleop.toml
 
 Starts the kit's relay (HTTPS + WebSocket on the LAN) and runs the kit's
 SO-101 teleop script with flags built from the TOML config. Anything after

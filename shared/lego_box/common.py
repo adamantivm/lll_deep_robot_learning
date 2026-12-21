@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+SETUPS = REPO_ROOT / "setups"
 OUTPUTS = REPO_ROOT / "outputs" / "lego_box"
 # On macOS there is no /dev/v4l/by-id: cameras are named by their AVFoundation unique ID instead.
 MAC = sys.platform == "darwin"
@@ -67,10 +68,16 @@ def _repo_path(value: str | None) -> Path | None:
     return p if p.is_absolute() else REPO_ROOT / p
 
 
-def load_config(path: str | Path) -> Config:
-    path = Path(path)
+def setup_path(setup: str | Path) -> Path:
+    """A setup name (`julian_desk` -> setups/julian_desk/setup.toml), or a path to a setup TOML."""
+    setup = Path(setup)
+    return setup if setup.suffix == ".toml" else SETUPS / setup / "setup.toml"
+
+
+def load_config(setup: str | Path) -> Config:
+    path = setup_path(setup)
     if not path.is_file():
-        raise ConfigError(f"{path} not found. Copy shared/lego_box/config.example.toml to start one.")
+        raise ConfigError(f"{path} not found. Copy setups/setup.example.toml to start one.")
     try:
         raw = tomllib.loads(path.read_text())
     except tomllib.TOMLDecodeError as e:
@@ -197,9 +204,10 @@ def camera_configs(cfg: Config) -> dict:
     return {name: camera_config(cfg, name) for name in cfg.cameras}
 
 
+SETUP_HELP = "your setup: a folder name in setups/ (e.g. julian_desk), or a path to its setup.toml"
+
+
 def config_arg_parser(description: str) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=description)
-    parser.add_argument(
-        "--config", required=True, help="your personal config, e.g. playground/<you>/lego_box.toml"
-    )
+    parser.add_argument("--setup", required=True, help=SETUP_HELP)
     return parser

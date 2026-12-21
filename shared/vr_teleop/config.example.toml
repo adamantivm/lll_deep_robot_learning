@@ -1,4 +1,4 @@
-# vr_teleop config. Copy to playground/<you>/vr-teleop.toml and edit.
+# vr_teleop config. Copy to setups/<setup>/vr-teleop.toml and edit.
 # Every key in [teleop] becomes a flag of the kit's teleop script:
 # stale_timeout_s = 0.4  ->  --stale-timeout-s 0.4   (true -> bare flag, list -> repeated flag).
 # See all flags with:  python shared/vr_teleop/vr-teleop-kit/examples/teleop_so101.py --help
@@ -10,7 +10,7 @@ port = "/dev/serial/by-id/usb-1a86_USB_Single_Serial_XXXXXXXXXX-if00"
 id = "my_follower"
 # Folder holding robots/so_follower/<id>.json, relative to the repo root.
 # Leave out to use LeRobot's default (~/.cache/huggingface/lerobot/calibration).
-calibration_dir = "playground/<you>/so101-hw/calibration"
+calibration_dir = "setups/<setup>/calibration"
 # joint_signs = "1,1,1,1,1"   # only if a joint moves the wrong way
 
 [relay]

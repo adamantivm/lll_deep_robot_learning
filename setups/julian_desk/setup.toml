@@ -1,4 +1,4 @@
-# Julian's lego_box config. Template: shared/lego_box/config.example.toml
+# Julian's desk setup. Template: setups/setup.example.toml
 
 [setup]
 name = "julian_desk"
@@ -7,11 +7,11 @@ notes = "White table. Overhead: Logitech (046d:0825). Wrist: generic USB camera.
 [robot]
 port = "/dev/serial/by-id/usb-1a86_USB_Single_Serial_5C93149907-if00"
 id = "my_follower"
-calibration_dir = "playground/julian/so101-hw/calibration"
+calibration_dir = "setups/julian_desk/calibration"
 
 [teleop]
 type = "vr"
-vr_config = "playground/julian/vr-teleop.toml"
+vr_config = "setups/julian_desk/vr-teleop.toml"
 
 [cameras]
 # Logitech C270: its MJPG stream is corrupt and slow to start, YUYV is clean at 30 fps.

@@ -1,6 +1,6 @@
-# Personal config for shared/lego_box. Copy it to playground/<you>/lego_box.toml and fill it in.
-# Relative paths are relative to the repo root. Settings that must be the same for everyone
-# (fps, resolution, camera names, joint units, task text) are fixed in common.py, not here.
+# Alejandro's desk setup. Template: setups/setup.example.toml
+# TODO(Alejandro): copy your calibration files into setups/cucu_desk/calibration/ (same layout as
+# ~/.cache/huggingface/lerobot/calibration) and point both calibration dirs there, so they are versioned.
 
 [setup]
 # Short name for this person + environment. It ends up in dataset names, so keep it simple
@@ -16,7 +16,7 @@ calibration_dir = "/Users/amarcu/.cache/huggingface/lerobot/calibration"
 
 [teleop]
 type = "leader"                           # "vr" (Meta Quest) or "leader" (leader arm)
-# vr_config = "playground/alice/vr-teleop.toml"      # for type = "vr"
+# vr_config = "setups/cucu_desk/vr-teleop.toml"      # for type = "vr"
 # For type = "leader": LeRobot reads <calibration_dir>/teleoperators/so_leader/<id>.json
 leader_port = "/dev/tty.usbmodem5B901011091"
 leader_id = "SO101"

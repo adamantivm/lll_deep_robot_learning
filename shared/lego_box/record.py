@@ -1,6 +1,6 @@
 """Record one session of Lego box demonstrations into a LeRobot dataset.
 
-    python shared/lego_box/record.py --config playground/<you>/lego_box.toml --session smoke --num-episodes 10
+    python shared/lego_box/record.py --setup <your setup> --session smoke --num-episodes 10
 
 The dataset is <hub user>/lego_box_<setup>_<session>, kept locally in ~/.cache/huggingface/lerobot/
 (nothing is pushed). Add episodes to an existing session with --resume.
@@ -29,7 +29,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "vr_teleop"))
 import vr_teleop  # noqa: E402  (relay, URDF and certificate helpers)
-from common import FPS, TASK, ConfigError, load_config  # noqa: E402
+from common import FPS, SETUP_HELP, TASK, ConfigError, load_config  # noqa: E402
 
 # vr-teleop.toml [teleop] keys the kit recorder understands, and how they reach it.
 RECORDER_FLAGS = {"hand": "--hand"}
@@ -43,7 +43,7 @@ def dataset_root(repo_id: str) -> Path:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--config", required=True, help="your personal config, e.g. playground/<you>/lego_box.toml")
+    ap.add_argument("--setup", required=True, help=SETUP_HELP)
     ap.add_argument("--session", required=True,
                     help="short session name (letters, digits, underscores), e.g. smoke or grid1")
     ap.add_argument("--num-episodes", type=int, default=10)
@@ -56,7 +56,7 @@ def main() -> int:
     args, extra = ap.parse_args(argv[:split]), argv[split + 1:]
 
     try:
-        cfg = load_config(args.config)
+        cfg = load_config(args.setup)
     except ConfigError as e:
         sys.exit(str(e))
     if not re.fullmatch(r"[A-Za-z0-9_]+", args.session):

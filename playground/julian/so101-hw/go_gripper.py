@@ -4,6 +4,8 @@ range in the calibration JSON. Made for tuning range_max by hand: edit the JSON,
   python go_gripper.py 100   # fully open, as the JSON defines it
   python go_gripper.py 0     # closed
 
+The calibration lives in setups/julian_desk/calibration/ (see setups/README.md).
+
 The JSON is read on every run, so edits apply right away. The conversion is done here, in the open:
   raw = range_min + value / 100 * (range_max - range_min)
 At the end the gripper's torque is turned OFF, so it doesn't keep pushing against a stop.
@@ -16,7 +18,7 @@ from pathlib import Path
 from lerobot.robots.so_follower import SO101Follower, SO101FollowerConfig
 
 PORT, ROBOT_ID = "/dev/serial/by-id/usb-1a86_USB_Single_Serial_5C93149907-if00", "my_follower"
-CALIB_DIR = Path(__file__).parent / "calibration" / "robots" / "so_follower"
+CALIB_DIR = Path(__file__).resolve().parents[3] / "setups/julian_desk/calibration/robots/so_follower"
 DEG = 4096 / 360  # servo ticks per degree
 
 value = float(sys.argv[1])

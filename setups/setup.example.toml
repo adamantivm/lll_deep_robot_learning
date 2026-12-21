@@ -1,6 +1,7 @@
-# Personal config for shared/lego_box. Copy it to playground/<you>/lego_box.toml and fill it in.
+# A physical setup: one robot on one desk, with its cameras and teleop. Copy this file to
+# setups/<name>/setup.toml, where <name> is the [setup] name below, and fill it in.
 # Relative paths are relative to the repo root. Settings that must be the same for everyone
-# (fps, resolution, camera names, joint units, task text) are fixed in common.py, not here.
+# (fps, resolution, camera names, joint units, task text) are fixed in the tools, not here.
 
 [setup]
 # Short name for this person + environment. It ends up in dataset names, so keep it simple
@@ -12,15 +13,15 @@ notes = "White table, window on the left, overhead camera on a clamp about 60 cm
 port = "/dev/serial/by-id/usb-1a86_USB_Single_Serial_XXXXXXXXXX-if00"
 id = "my_follower"
 # Root folder: LeRobot reads <calibration_dir>/robots/so_follower/<id>.json
-calibration_dir = "playground/alice/so101-hw/calibration"
+calibration_dir = "setups/alice_desk/calibration"
 
 [teleop]
 type = "vr"                           # "vr" (Meta Quest) or "leader" (leader arm)
-vr_config = "playground/alice/vr-teleop.toml"      # for type = "vr"
+vr_config = "setups/alice_desk/vr-teleop.toml"      # for type = "vr"
 # For type = "leader": LeRobot reads <calibration_dir>/teleoperators/so_leader/<id>.json
 # leader_port = "/dev/serial/by-id/usb-1a86_USB_Single_Serial_YYYYYYYYYY-if00"
 # leader_id = "my_leader"
-# leader_calibration_dir = "playground/alice/so101-hw/calibration"
+# leader_calibration_dir = "setups/alice_desk/calibration"
 
 [cameras]
 # Stable names from /dev/v4l/by-id (not /dev/videoN, which changes when you re-plug).

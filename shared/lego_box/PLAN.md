@@ -63,9 +63,8 @@ arm absorb its calibration anyway.
 ```
 shared/lego_box/
   PLAN.md                 # this file
-  README.md               # how to start: copy the config, check, teleop, record
-  config.example.toml     # template of the personal config
-  common.py               # loads the config, holds the shared settings above
+  README.md               # how to start: describe your setup, check, teleop, record
+  common.py               # loads the setup file, holds the shared settings above
   check_setup.py          # port, calibration file, cameras open at 640×480/30, units
   teleop.py               # drive the arm without recording (practice): VR or leader
   record.py               # record one session: VR (record_so101.py) or leader (lerobot-record)
@@ -75,11 +74,11 @@ shared/lego_box/
   cloud_train.sh          # lerobot-train SmolVLA or ACT, push the checkpoint to the Hub
   run_policy.py           # pull a checkpoint, run it on the arm, record the evaluation episodes
 
-playground/<you>/lego_box.toml           # personal config: one per person / environment
+setups/<setup>/setup.toml                # physical setup: robot, cameras, teleop (see setups/README.md)
 playground/<you>/lego_box_datasets.toml  # registry: your sessions + episodes marked bad
 ```
 
-The **personal config** holds the setup name, robot port / id / calibration dir, teleop type (`vr`
+The **setup file** holds the setup name, robot port / id / calibration dir, teleop type (`vr`
 or `leader` + leader port / id), camera device paths (`/dev/v4l/by-id/...`), Hugging Face user and
 notes about the environment (lighting, table, camera pose).
 

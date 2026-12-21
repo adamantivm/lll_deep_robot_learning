@@ -6,10 +6,11 @@ Work in progress: only the setup check exists so far.
 
 ## Start
 
-1. Copy the config template into your own folder and fill it in:
+1. Describe your physical setup (robot, cameras, teleop) in [`setups/`](../../setups/README.md),
+   if it isn't there yet:
 
    ```bash
-   cp shared/lego_box/config.example.toml playground/<you>/lego_box.toml
+   mkdir setups/<you>_desk && cp setups/setup.example.toml setups/<you>_desk/setup.toml
    ```
 
    Find your ports with `ls /dev/serial/by-id/` and your cameras with `ls /dev/v4l/by-id/`
@@ -24,7 +25,7 @@ Work in progress: only the setup check exists so far.
 3. Check everything. This never moves the arm:
 
    ```bash
-   python shared/lego_box/check_setup.py --config playground/<you>/lego_box.toml
+   python shared/lego_box/check_setup.py --setup <you>_desk
    ```
 
    It checks the config, the robot (and leader) ports and calibration files, that both cameras give
@@ -35,4 +36,4 @@ Work in progress: only the setup check exists so far.
 
 Camera names (`top`, `wrist`), resolution, fps, joint units and the task text are the same for
 everyone and live in [common.py](common.py), so that all datasets can be merged. Don't change them
-in your config. Talk to the team first, because changing them makes old datasets incompatible.
+in your setup. Talk to the team first, because changing them makes old datasets incompatible.

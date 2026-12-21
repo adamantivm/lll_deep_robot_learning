@@ -15,16 +15,17 @@ of upstream (each one a separate commit, meant to be offered upstream):
 ## Setup (once)
 
 1. `git submodule update --init` (the devcontainer's post-create does this), then `uv sync`.
-2. Calibrate your follower if you haven't: `lerobot-calibrate --robot.type=so101_follower ...`.
-   Pass an absolute `--robot.calibration_dir`, or the file lands relative to wherever you ran it.
-3. `cp shared/vr_teleop/config.example.toml playground/<you>/vr-teleop.toml` and fill in
+2. Calibrate your follower if you haven't: `lerobot-calibrate --robot.type=so101_follower ...`
+   with `--robot.calibration_dir=$PWD/setups/<setup>/calibration/robots/so_follower` (absolute,
+   or the file lands relative to wherever you ran it). See [`setups/`](../../setups/README.md).
+3. `cp shared/vr_teleop/config.example.toml setups/<setup>/vr-teleop.toml` and fill in
    port, id and calibration dir.
 4. The Quest and this computer must be on the same network. The devcontainer publishes port 8443.
 
 ## Use
 
 ```bash
-python shared/vr_teleop/vr_teleop.py --config playground/<you>/vr-teleop.toml
+python shared/vr_teleop/vr_teleop.py --config setups/<setup>/vr-teleop.toml
 ```
 
 Add `--dry-run` to print the commands without starting anything.

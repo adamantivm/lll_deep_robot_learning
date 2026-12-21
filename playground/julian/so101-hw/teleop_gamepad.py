@@ -26,7 +26,7 @@ from pygame._sdl2 import controller as sdlc
 
 PORT, ROBOT_ID = "/dev/serial/by-id/usb-1a86_USB_Single_Serial_5C93149907-if00", "my_follower"
 # Calibration versioned in the repo (in the devcontainer HF_HOME is a separate volume)
-CALIB_DIR = Path(__file__).parent / "calibration" / "robots" / "so_follower"
+CALIB_DIR = Path(__file__).resolve().parents[3] / "setups/julian_desk/calibration/robots/so_follower"
 SPEED = 70.0       # units/s at full deflection (full range = 200; gripper = 100)
 SLOW = 0.3         # slow mode factor
 DEADZONE = 0.12

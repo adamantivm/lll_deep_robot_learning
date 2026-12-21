@@ -17,7 +17,7 @@ from pathlib import Path
 from lerobot.robots.so_follower import SO101Follower, SO101FollowerConfig
 
 PORT, ROBOT_ID = "/dev/serial/by-id/usb-1a86_USB_Single_Serial_5C93149907-if00", "my_follower"
-CALIB_DIR = Path(__file__).parent / "calibration" / "robots" / "so_follower"
+CALIB_DIR = Path(__file__).resolve().parents[3] / "setups/julian_desk/calibration/robots/so_follower"
 HOME = 2047
 DEG = 4096 / 360
 MAX_LOAD = 700  # 70 % (Present_Load goes from -1000 to 1000)
