@@ -36,6 +36,7 @@ are fixed in the shared code, not in personal configs:
 | Camera names | `top`, `wrist` | They become the dataset's feature names. |
 | Camera format | 640×480, 30 fps | Same for every camera and every setup. |
 | Task text | "Pick up the Lego block and put it in the box" | SmolVLA reads it. |
+| Rest pose | Fully folded, wrist up, gripper open (`REST_POSE` in `common.py`) | Agreed by the team. Every episode starts and ends there; the gripper opens and closes only to grasp. Mixed habits would give the policy two answers for the same scene. |
 
 **Calibration** doesn't need a team procedure. When we first move a policy to a second arm, we put
 both arms in 2–3 reproducible poses (rest pose, arm straight up, gripper fully open and fully closed)

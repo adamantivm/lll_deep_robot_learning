@@ -24,6 +24,18 @@ WIDTH, HEIGHT = 640, 480
 CAMERA_NAMES = ("top", "wrist")
 TASK = "Pick up the Lego block and put it in the box"
 USE_DEGREES = True  # LeRobot 0.7 default; pinned so it can never silently change
+# Rest pose, agreed by the team: fully folded, wrist pointing up, gripper open. Every episode starts
+# and ends here. Follower degrees (USE_DEGREES); gripper 0 = closed, 100 = open. The folded joints sit
+# 5° short of the hard stops measured on julian_desk, so the servos don't push against them at rest.
+REST_POSE = {
+    "shoulder_pan.pos": 0.0,
+    "shoulder_lift.pos": -103.0,
+    "elbow_flex.pos": 92.0,
+    "wrist_flex.pos": -105.0,
+    "wrist_roll.pos": 0.0,
+    "gripper.pos": 100.0,
+}
+REST_TOLERANCE = 10.0  # an episode start/end farther than this from REST_POSE (any joint) is flagged
 # Default USB video format. Not part of the dataset (frames are stored decoded), so a camera can
 # override it in the personal config, e.g. a Logitech C270 whose MJPG stream is corrupt.
 DEFAULT_FOURCC = "MJPG"

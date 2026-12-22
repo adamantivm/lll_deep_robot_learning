@@ -2,7 +2,7 @@
 
 Teleoperate an SO-101, record demonstrations of picking a Lego block and putting it in a box, and
 train a policy (SmolVLA, with ACT as a baseline) on them. Why and how: [PLAN.md](PLAN.md).
-Work in progress: only the setup check exists so far.
+Work in progress: setup check and recording work; training runs with [`shared/cloud_train`](../cloud_train/README.md).
 
 ## Start
 
@@ -32,8 +32,33 @@ Work in progress: only the setup check exists so far.
    640×480 at 30 fps, and the Hub login. Camera snapshots land in `outputs/lego_box/check/`: look
    at them to make sure `top` and `wrist` are the right way round.
 
+## Record
+
+```bash
+python shared/lego_box/record.py --setup <you>_desk --session <name> --num-episodes 10
+```
+
+One dataset per session, `<hub user>/lego_box_<setup>_<session>`, kept locally (`--resume` adds
+episodes, `--dry-run` shows what would run). Make sure the arm is clear and powered: it moves at startup.
+
+Every episode **starts and ends at the rest pose**: fully folded, wrist pointing up, gripper open.
+Open and close the gripper only to grasp. Each episode waits in READY (teleop live, nothing saved)
+until you start it; the controls are printed at startup.
+
+| | VR (`[teleop] type = "vr"`) | Leader arm (`type = "leader"`) |
+|---|---|---|
+| Start an episode | tap B | → |
+| Save | tap B: the arm **returns to rest by itself**, then it saves | bring the leader **back to rest by hand**, then → |
+| Discard | hold B (1 s) | ← |
+| End the session | hold B in READY | Esc |
+
+Leader arm: at startup the script waits until the leader is at rest, then moves the follower slowly
+to it. On macOS, allow your terminal under Privacy & Security → Accessibility (and Input Monitoring),
+or the keys do nothing. Still frames at the start of an episode are trimmed (the last 0.3 s is kept),
+and an episode that starts or ends more than 10° from the rest pose gets a warning in the terminal.
+
 ## Fixed settings
 
-Camera names (`top`, `wrist`), resolution, fps, joint units and the task text are the same for
+Camera names (`top`, `wrist`), the rest pose, resolution, fps, joint units and the task text are the same for
 everyone and live in [common.py](common.py), so that all datasets can be merged. Don't change them
 in your setup. Talk to the team first, because changing them makes old datasets incompatible.

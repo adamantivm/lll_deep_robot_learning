@@ -8,10 +8,11 @@ Parts of the kit recorder are replaced before calling its main(), so the kit its
   that accepts the certificate and needs only the B button of the hand driving the arm
   (see CONTROLS);
 - return to rest: tapping B while recording first ramps the arm to the rest pose (the teleop's own
-  "go home" ramp, so it is recorded as normal actions), then saves the episode;
-- idle start trimmed: frames are written only from IDLE_PREROLL_S before the first motion, so an
-  episode does not begin with seconds of a still arm;
-- an empty episode is not saved: ending the session while READY no longer crashes on save.
+  "go home" ramp, so it is recorded as normal actions), then saves the episode. The rest pose comes
+  from SO101_REST_POSE, set by record.py from common.REST_POSE;
+- IK joint limits widened to include the rest pose: the folded arm is outside the URDF limits, and
+  the IK would otherwise snap it inside them (a ~10° wrist flick) the moment teleop engages.
+Idle-start trim, the rest check and skipping empty episodes come from _recording.py.
 Command-line arguments are the kit recorder's own.
 """
 
@@ -26,7 +27,6 @@ import ssl
 import sys
 import threading
 import time
-from collections import deque
 from pathlib import Path
 
 import numpy as np
@@ -34,14 +34,17 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 KIT_EXAMPLES = HERE.parent / "vr_teleop" / "vr-teleop-kit" / "examples"
 sys.path.insert(0, str(HERE))
+from _recording import phase  # noqa: E402  (importing it installs the shared recording behaviour)
 from common import camera_configs, load_config  # noqa: E402
 
 sys.path.insert(0, str(KIT_EXAMPLES))  # record_so101 imports teleop_so101 from its own folder
 import record_so101  # noqa: E402
 import websockets  # noqa: E402
-from lerobot.datasets.lerobot_dataset import LeRobotDataset  # noqa: E402
 from lerobot.utils.keyboard_input import apply_recording_control  # noqa: E402
+from vr_teleop_kit.ik.so101_ik import SO101IKSolver  # noqa: E402
+from vr_teleop_kit.ik.so101_model import DEFAULT_Q_REST  # noqa: E402
 from vr_teleop_kit.lerobot.so101_quest_teleop import ARM_DOFS, SO101QuestTeleoperator  # noqa: E402
+from vr_teleop_kit.lerobot.so101_utils import parse_rest_pose_env  # noqa: E402
 
 logger = logging.getLogger("lego_box")
 
@@ -49,8 +52,7 @@ HOLD_S = 1.0  # B held at least this long is a "hold", shorter is a "tap"
 B_BUTTON_INDEX = record_so101.EPISODE_BUTTON_INDEX  # B on the right controller, Y on the left
 RAMP_START_TIMEOUT_S = 1.0  # no ramp by then (no fresh xr_frames): save without returning
 RAMP_SETTLE_S = 0.3  # keep recording this long at rest after the ramp ends
-IDLE_MOTION_THRESHOLD = 2.0  # degrees (gripper: 0–100 units) from the episode's first action
-IDLE_PREROLL_S = 0.3  # still frames kept before the first motion
+IK_REST_MARGIN_RAD = np.radians(2.0)  # IK limits reach this far past the rest pose
 
 CONTROLS = """
 ──────────── lego_box recording controls ────────────
@@ -58,9 +60,10 @@ CONTROLS = """
   READY      teleop is live, nothing is saved
              tap B   → start recording
              hold B  → end the session (1 s)
-  RECORDING  tap B   → arm returns to rest (~2 s, recorded), then the episode is SAVED
+  RECORDING  tap B   → arm returns to rest (recorded), then the episode is SAVED
              hold B  → DISCARD the episode and go back to READY (1 s)
   Keyboard (terminal): → save · ← discard · Esc end the session (saves a recording episode)
+  Rest pose: fully folded, wrist up, gripper open. Episodes start and end there.
   Still frames before the first motion are not recorded (except the last 0.3 s).
   The terminal shows READY / RECORDING; the headset does not.
 ──────────────────────────────────────────────────────
@@ -77,26 +80,19 @@ if stale_timeout:
         record_so101.SO101QuestTeleoperatorConfig, xr_frame_stale_timeout_s=float(stale_timeout)
     )
 
-# --- phase tracking -------------------------------------------------------------------------
-# record() calls record_loop with a dataset while recording, and without one in the kit's READY
-# gate. Wrapped before main() installs the gate, so the gate calls this wrapper.
+# --- IK limits include the rest pose ----------------------------------------------------------
 
-phase = {"recording": False, "episode_started": False}
-lerobot_record = record_so101.lerobot_record
-_orig_record_loop = lerobot_record.record_loop
+REST_Q = np.asarray(parse_rest_pose_env("SO101_REST_POSE", DEFAULT_Q_REST.tolist()), dtype=float)
+_orig_solver_init = SO101IKSolver.__init__
 
 
-def _tracked_record_loop(*args, **kwargs):
-    phase["recording"] = kwargs.get("dataset") is not None
-    if phase["recording"]:
-        phase["episode_started"] = True
-    try:
-        return _orig_record_loop(*args, **kwargs)
-    finally:
-        phase["recording"] = False
+def _solver_init(self, *args, **kwargs):
+    _orig_solver_init(self, *args, **kwargs)
+    self.joint_limits[:, 0] = np.minimum(self.joint_limits[:, 0], REST_Q - IK_REST_MARGIN_RAD)
+    self.joint_limits[:, 1] = np.maximum(self.joint_limits[:, 1], REST_Q + IK_REST_MARGIN_RAD)
 
 
-lerobot_record.record_loop = _tracked_record_loop
+SO101IKSolver.__init__ = _solver_init
 
 # --- return to rest ---------------------------------------------------------------------------
 # The teleop's thumbstick click starts a "go home" ramp inside _update_arm(); it then owns qpos, so
@@ -236,75 +232,9 @@ def start_episode_buttons(ws_url: str, events: dict) -> None:
 
 record_so101.start_vr_episode_buttons = start_episode_buttons
 
-# --- trim the idle start ----------------------------------------------------------------------
-# Until any action value moves IDLE_MOTION_THRESHOLD away from the episode's first action, frames
-# are held in a short pre-roll buffer instead of being written. Timestamps come from the frame index,
-# so the episode simply starts later.
-
-idle = {"reference": None, "moved": False, "preroll": deque()}
-
-
-def _reset_idle() -> None:
-    idle["reference"], idle["moved"] = None, False
-    idle["preroll"].clear()
-
-
-_orig_add_frame = LeRobotDataset.add_frame
-
-
-def _add_frame(self, frame: dict) -> None:
-    if idle["moved"]:
-        return _orig_add_frame(self, frame)
-    action = np.asarray(frame["action"], dtype=float)
-    if idle["reference"] is None:
-        idle["reference"] = action
-        idle["preroll"] = deque(maxlen=max(1, round(IDLE_PREROLL_S * self.fps)))
-    if np.abs(action - idle["reference"]).max() <= IDLE_MOTION_THRESHOLD:
-        idle["preroll"].append(frame)
-        return None
-    idle["moved"] = True
-    for held in idle["preroll"]:
-        _orig_add_frame(self, held)
-    idle["preroll"].clear()
-    return _orig_add_frame(self, frame)
-
-
-LeRobotDataset.add_frame = _add_frame
-
-_orig_clear_episode_buffer = LeRobotDataset.clear_episode_buffer
-
-
-def _clear_episode_buffer(self, *args, **kwargs):
-    _reset_idle()
-    return _orig_clear_episode_buffer(self, *args, **kwargs)
-
-
-LeRobotDataset.clear_episode_buffer = _clear_episode_buffer
-
-# --- skip saving an empty episode -----------------------------------------------------------
-# Ending the session from READY leaves record() calling save_episode() with no frames.
-
-_orig_save_episode = LeRobotDataset.save_episode
-
-
-def _save_episode(self, episode_data=None, *args, **kwargs):
-    if episode_data is None:
-        moved = idle["moved"]
-        _reset_idle()
-        started, phase["episode_started"] = phase["episode_started"], False
-        if not self.has_pending_frames():
-            if not moved and started:
-                logger.warning("the arm never moved in this episode: nothing saved")
-            else:
-                logger.info("no frames in this episode, nothing to save")
-            return None
-    return _orig_save_episode(self, episode_data, *args, **kwargs)
-
-
-LeRobotDataset.save_episode = _save_episode
-
 # --- our controls banner, printed after the kit's (which describes its B/Y scheme) ----------
 
+lerobot_record = record_so101.lerobot_record
 _orig_record = lerobot_record.record
 
 
