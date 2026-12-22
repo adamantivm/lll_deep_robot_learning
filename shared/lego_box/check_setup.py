@@ -14,7 +14,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import (  # noqa: E402
+from common import (
     FPS,
     HEIGHT,
     MAC,
@@ -61,7 +61,11 @@ def check_vr_config(cfg) -> None:
     import tomllib
 
     if not cfg.vr_config.is_file():
-        report("FAIL", "VR teleop config", f"{cfg.vr_config} not found (see shared/vr_teleop/README.md)")
+        report(
+            "FAIL",
+            "VR teleop config",
+            f"{cfg.vr_config} not found (see shared/vr_teleop/README.md)",
+        )
         return
     robot = tomllib.loads(cfg.vr_config.read_text()).get("robot", {})
     mismatches = [
@@ -81,7 +85,9 @@ def check_camera(cfg, name: str, seconds: float = 3.0) -> None:
 
     device = cfg.cameras[name]
     if not MAC and not Path(device).exists():
-        report("FAIL", f"camera {name}", f"{device} does not exist (plugged in? see ls /dev/v4l/by-id)")
+        report(
+            "FAIL", f"camera {name}", f"{device} does not exist (plugged in? see ls /dev/v4l/by-id)"
+        )
         return
     try:
         cam_cfg = camera_config(cfg, name)
@@ -108,7 +114,7 @@ def check_camera(cfg, name: str, seconds: float = 3.0) -> None:
         elif MAC and isinstance(e, TimeoutError):  # opened, but no frame within the warmup
             hint = " (a USB camera can be slow on its first start: run the check again; if it keeps failing, try another cable or port)"
         elif cam_cfg.fourcc == "MJPG":
-            hint = " (if this keeps happening, try fourcc = \"YUYV\", see setups/setup.example.toml)"
+            hint = ' (if this keeps happening, try fourcc = "YUYV", see setups/setup.example.toml)'
         else:
             hint = ""
         report("FAIL", f"camera {name}", f"{device} ({fmt}): {type(e).__name__}: {e}{hint}")
@@ -125,7 +131,9 @@ def check_camera(cfg, name: str, seconds: float = 3.0) -> None:
     if (w, h) != (WIDTH, HEIGHT):
         report("FAIL", f"camera {name}", detail + f" (need {WIDTH}x{HEIGHT})")
     elif fps < FPS - 1:
-        report("WARN", f"camera {name}", detail + f" (below {FPS}: some recorded frames will repeat)")
+        report(
+            "WARN", f"camera {name}", detail + f" (below {FPS}: some recorded frames will repeat)"
+        )
     else:
         report("OK", f"camera {name}", detail)
 
@@ -149,13 +157,21 @@ def check_hub(cfg) -> None:
     try:
         info = whoami()
     except Exception:  # noqa: BLE001 (not logged in shows up as various errors)
-        report("WARN", "Hugging Face login", "not logged in: run `hf auth login` (token with write access)")
+        report(
+            "WARN",
+            "Hugging Face login",
+            "not logged in: run `hf auth login` (token with write access)",
+        )
         return
     orgs = [o.get("name") for o in info.get("orgs", [])]
     if cfg.hf_user in [info.get("name"), *orgs]:
         report("OK", "Hugging Face login", f"{info.get('name')}, can write to {cfg.hf_user}")
     else:
-        report("WARN", "Hugging Face login", f"logged in as {info.get('name')}, not a member of {cfg.hf_user}")
+        report(
+            "WARN",
+            "Hugging Face login",
+            f"logged in as {info.get('name')}, not a member of {cfg.hf_user}",
+        )
 
 
 def main() -> int:
@@ -169,12 +185,20 @@ def main() -> int:
 
     check_software()
     check_port("robot port", cfg.robot_port)
-    check_file("robot calibration", cfg.calibration_file, "Run lerobot-calibrate (see shared/vr_teleop/README.md).")
+    check_file(
+        "robot calibration",
+        cfg.calibration_file,
+        "Run lerobot-calibrate (see shared/vr_teleop/README.md).",
+    )
     if cfg.teleop == "vr":
         check_vr_config(cfg)
     else:
         check_port("leader port", cfg.leader_port)
-        check_file("leader calibration", cfg.leader_calibration_file, "Run lerobot-calibrate for the leader arm.")
+        check_file(
+            "leader calibration",
+            cfg.leader_calibration_file,
+            "Run lerobot-calibrate for the leader arm.",
+        )
     for name in cfg.cameras:
         check_camera(cfg, name)
     check_hub(cfg)

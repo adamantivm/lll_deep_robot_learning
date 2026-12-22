@@ -34,17 +34,17 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 KIT_EXAMPLES = HERE.parent / "vr_teleop" / "vr-teleop-kit" / "examples"
 sys.path.insert(0, str(HERE))
-from _recording import phase  # noqa: E402  (importing it installs the shared recording behaviour)
-from common import camera_configs, load_config  # noqa: E402
+from _recording import phase
+from common import camera_configs, load_config
 
 sys.path.insert(0, str(KIT_EXAMPLES))  # record_so101 imports teleop_so101 from its own folder
-import record_so101  # noqa: E402
-import websockets  # noqa: E402
-from lerobot.utils.keyboard_input import apply_recording_control  # noqa: E402
-from vr_teleop_kit.ik.so101_ik import SO101IKSolver  # noqa: E402
-from vr_teleop_kit.ik.so101_model import DEFAULT_Q_REST  # noqa: E402
-from vr_teleop_kit.lerobot.so101_quest_teleop import ARM_DOFS, SO101QuestTeleoperator  # noqa: E402
-from vr_teleop_kit.lerobot.so101_utils import parse_rest_pose_env  # noqa: E402
+import record_so101
+import websockets
+from lerobot.utils.keyboard_input import apply_recording_control
+from vr_teleop_kit.ik.so101_ik import SO101IKSolver
+from vr_teleop_kit.ik.so101_model import DEFAULT_Q_REST
+from vr_teleop_kit.lerobot.so101_quest_teleop import ARM_DOFS, SO101QuestTeleoperator
+from vr_teleop_kit.lerobot.so101_utils import parse_rest_pose_env
 
 logger = logging.getLogger("lego_box")
 
@@ -201,16 +201,22 @@ def start_episode_buttons(ws_url: str, events: dict) -> None:
                         except ValueError:
                             continue
                         if msg.get("type") == "record_control":  # web UI session controls
-                            control = {"end_episode": "right", "rerecord": "left", "stop": "esc"}.get(
-                                msg.get("action")
-                            )
+                            control = {
+                                "end_episode": "right",
+                                "rerecord": "left",
+                                "stop": "esc",
+                            }.get(msg.get("action"))
                             if control:
                                 apply_recording_control(control, events)
                             continue
                         if msg.get("type") != "xr_frame":
                             continue
-                        buttons = ((msg.get("controllers") or {}).get(hand) or {}).get("buttons") or []
-                        down = len(buttons) > B_BUTTON_INDEX and bool(buttons[B_BUTTON_INDEX].get("p"))
+                        buttons = ((msg.get("controllers") or {}).get(hand) or {}).get(
+                            "buttons"
+                        ) or []
+                        down = len(buttons) > B_BUTTON_INDEX and bool(
+                            buttons[B_BUTTON_INDEX].get("p")
+                        )
                         now = time.monotonic()
                         if down and pressed_at is None:
                             pressed_at, hold_fired = now, False
@@ -221,13 +227,15 @@ def start_episode_buttons(ws_url: str, events: dict) -> None:
                             if not hold_fired:
                                 _on_tap(events, returning)
                             pressed_at = None
-            except Exception as exc:  # relay restarting or not up yet: retry, but say so once
+            except Exception as exc:  # noqa: BLE001  relay restarting or not up yet: retry, but say so once
                 if repr(exc) != last_error:
                     logger.warning("episode buttons: relay connection failed (%r), retrying", exc)
                     last_error = repr(exc)
                 await asyncio.sleep(1.0)
 
-    threading.Thread(target=lambda: asyncio.run(watch()), name="lego-box-buttons", daemon=True).start()
+    threading.Thread(
+        target=lambda: asyncio.run(watch()), name="lego-box-buttons", daemon=True
+    ).start()
 
 
 record_so101.start_vr_episode_buttons = start_episode_buttons

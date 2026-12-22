@@ -16,14 +16,14 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import lerobot.scripts.lerobot_record as lerobot_record  # noqa: E402
-from _recording import install_start_gate, rest_offsets  # noqa: E402  (importing it installs it)
-from common import FPS, TASK, Config, camera_configs, load_config  # noqa: E402
-from lerobot.configs.dataset import DatasetRecordConfig  # noqa: E402
-from lerobot.robots.so_follower import SO101Follower, SO101FollowerConfig  # noqa: E402
-from lerobot.teleoperators.so_leader import SO101Leader, SO101LeaderConfig  # noqa: E402
-from lerobot.utils.utils import init_logging  # noqa: E402
-from vr_teleop_kit.lerobot.so101_utils import presync_goal_positions, ramp_to_rest  # noqa: E402
+from _recording import install_start_gate, rest_offsets
+from common import FPS, TASK, Config, camera_configs, load_config
+from lerobot.configs.dataset import DatasetRecordConfig
+from lerobot.robots.so_follower import SO101Follower, SO101FollowerConfig
+from lerobot.scripts import lerobot_record
+from lerobot.teleoperators.so_leader import SO101Leader, SO101LeaderConfig
+from lerobot.utils.utils import init_logging
+from vr_teleop_kit.lerobot.so101_utils import presync_goal_positions, ramp_to_rest
 
 logger = logging.getLogger("lego_box")
 
@@ -45,13 +45,22 @@ CONTROLS = """
 
 
 def follower_config(cfg: Config, **kwargs) -> SO101FollowerConfig:
-    return SO101FollowerConfig(port=cfg.robot_port, id=cfg.robot_id, use_degrees=True,
-                               calibration_dir=cfg.calibration_file.parent, **kwargs)
+    return SO101FollowerConfig(
+        port=cfg.robot_port,
+        id=cfg.robot_id,
+        use_degrees=True,
+        calibration_dir=cfg.calibration_file.parent,
+        **kwargs,
+    )
 
 
 def leader_config(cfg: Config) -> SO101LeaderConfig:
-    return SO101LeaderConfig(port=cfg.leader_port, id=cfg.leader_id, use_degrees=True,
-                             calibration_dir=cfg.leader_calibration_file.parent)
+    return SO101LeaderConfig(
+        port=cfg.leader_port,
+        id=cfg.leader_id,
+        use_degrees=True,
+        calibration_dir=cfg.leader_calibration_file.parent,
+    )
 
 
 def bring_follower_to_leader(cfg: Config) -> None:
@@ -60,8 +69,10 @@ def bring_follower_to_leader(cfg: Config) -> None:
     leader.connect()
     try:
         while off := rest_offsets(pose := leader.get_action()):
-            print("\nPut the leader arm in the rest pose (fully folded, wrist up, gripper open).\n"
-                  f"Off by: {', '.join(off)}")
+            print(
+                "\nPut the leader arm in the rest pose (fully folded, wrist up, gripper open).\n"
+                f"Off by: {', '.join(off)}"
+            )
             input("ENTER to check again (Ctrl-C to quit)... ")
     finally:
         leader.disconnect()
@@ -96,23 +107,25 @@ def main() -> None:
         recording="RECORDING: end at the rest pose, then → saves, ← discards.",
     )
     print(CONTROLS, flush=True)
-    lerobot_record.record(lerobot_record.RecordConfig(
-        robot=follower_config(cfg, cameras=camera_configs(cfg)),
-        teleop=leader_config(cfg),
-        dataset=DatasetRecordConfig(
-            repo_id=args.repo_id,
-            root=args.root,  # explicit: resume() refuses root=None
-            single_task=TASK,
-            fps=FPS,
-            episode_time_s=args.episode_time_s,
-            reset_time_s=0,  # the READY gate gives unlimited time between episodes
-            num_episodes=args.num_episodes,
-            push_to_hub=False,
-            no_stamp=True,  # stable name, so --resume works
-        ),
-        display_data=args.display_data,
-        resume=args.resume,
-    ))
+    lerobot_record.record(
+        lerobot_record.RecordConfig(
+            robot=follower_config(cfg, cameras=camera_configs(cfg)),
+            teleop=leader_config(cfg),
+            dataset=DatasetRecordConfig(
+                repo_id=args.repo_id,
+                root=args.root,  # explicit: resume() refuses root=None
+                single_task=TASK,
+                fps=FPS,
+                episode_time_s=args.episode_time_s,
+                reset_time_s=0,  # the READY gate gives unlimited time between episodes
+                num_episodes=args.num_episodes,
+                push_to_hub=False,
+                no_stamp=True,  # stable name, so --resume works
+            ),
+            display_data=args.display_data,
+            resume=args.resume,
+        )
+    )
 
 
 if __name__ == "__main__":

@@ -20,7 +20,8 @@ Work in progress: setup check and recording work; training runs with [`shared/cl
    with the placeholder cameras and the failure lists every camera's name and unique ID. A USB
    camera's ID depends on the port it is plugged into, so keep each camera in the same port.
 
-2. Log in to Hugging Face once, with a token that has write access: `hf auth login`.
+2. Install the dependencies (`uv sync`, again after every pull that changes `uv.lock`) and log in
+   to Hugging Face once, with a token that has write access: `hf auth login`.
 
 3. Check everything. This never moves the arm:
 
@@ -35,7 +36,7 @@ Work in progress: setup check and recording work; training runs with [`shared/cl
 ## Record
 
 ```bash
-python shared/lego_box/record.py --setup <you>_desk --session <name> --num-episodes 10
+python shared/lego_box/record.py --setup <you>_desk --session <name> --num-episodes 10 --display-data
 ```
 
 One dataset per session, `<hub user>/lego_box_<setup>_<session>`, kept locally (`--resume` adds
@@ -44,6 +45,11 @@ episodes, `--dry-run` shows what would run). Make sure the arm is clear and powe
 Every episode **starts and ends at the rest pose**: fully folded, wrist pointing up, gripper open.
 Open and close the gripper only to grasp. Each episode waits in READY (teleop live, nothing saved)
 until you start it; the controls are printed at startup.
+
+**Drive by the cameras, not by looking at the robot.** `--display-data` opens a viewer with the live
+`top` and `wrist` frames, the same images the policy trains on. Watch that instead of the arm, so
+you only make moves the policy can learn from what it sees (with VR, look at the monitor through
+passthrough).
 
 | | VR (`[teleop] type = "vr"`) | Leader arm (`type = "leader"`) |
 |---|---|---|

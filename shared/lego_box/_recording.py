@@ -15,10 +15,10 @@ from __future__ import annotations
 import logging
 from collections import deque
 
-import lerobot.scripts.lerobot_record as lerobot_record
 import numpy as np
 from common import REST_POSE, REST_TOLERANCE
 from lerobot.datasets.lerobot_dataset import LeRobotDataset
+from lerobot.scripts import lerobot_record
 
 logger = logging.getLogger("lego_box")
 
@@ -138,8 +138,11 @@ def _check_rest(dataset: LeRobotDataset) -> None:
             continue
         off = rest_offsets(dict(zip(names, np.asarray(episode[when], dtype=float), strict=True)))
         if off:
-            logger.warning("episode %s away from the rest pose: %s (saved anyway)",
-                           "started" if when == "first" else "ended", ", ".join(off))
+            logger.warning(
+                "episode %s away from the rest pose: %s (saved anyway)",
+                "started" if when == "first" else "ended",
+                ", ".join(off),
+            )
 
 
 # --- skip saving an empty episode -----------------------------------------------------------

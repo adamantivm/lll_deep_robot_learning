@@ -29,6 +29,13 @@ lerobot-calibrate --robot.type=so101_follower --robot.port=<port> --robot.id=<id
   --robot.calibration_dir=$PWD/setups/<you>_desk/calibration/robots/so_follower
 ```
 
+With a leader arm, calibrate it the same way:
+
+```bash
+lerobot-calibrate --teleop.type=so101_leader --teleop.port=<port> --teleop.id=<id> \
+  --teleop.calibration_dir=$PWD/setups/<you>_desk/calibration/teleoperators/so_leader
+```
+
 Check it with `python shared/lego_box/check_setup.py --setup <you>_desk`.
 
 ## Rules

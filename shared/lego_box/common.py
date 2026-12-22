@@ -35,7 +35,9 @@ REST_POSE = {
     "wrist_roll.pos": 0.0,
     "gripper.pos": 100.0,
 }
-REST_TOLERANCE = 10.0  # an episode start/end farther than this from REST_POSE (any joint) is flagged
+REST_TOLERANCE = (
+    10.0  # an episode start/end farther than this from REST_POSE (any joint) is flagged
+)
 # Default USB video format. Not part of the dataset (frames are stored decoded), so a camera can
 # override it in the personal config, e.g. a Logitech C270 whose MJPG stream is corrupt.
 DEFAULT_FOURCC = "MJPG"
@@ -70,7 +72,9 @@ class Config:
     def leader_calibration_file(self) -> Path | None:
         if self.leader_calibration_dir is None or self.leader_id is None:
             return None
-        return self.leader_calibration_dir / "teleoperators" / "so_leader" / f"{self.leader_id}.json"
+        return (
+            self.leader_calibration_dir / "teleoperators" / "so_leader" / f"{self.leader_id}.json"
+        )
 
 
 def _repo_path(value: str | None) -> Path | None:
@@ -118,14 +122,18 @@ def load_config(setup: str | Path) -> Config:
     raw_cameras = raw.get("cameras", {})
     extra = set(raw_cameras) - set(CAMERA_NAMES)
     if extra:
-        raise ConfigError(f"{path}: unknown cameras {sorted(extra)}; the names are fixed: {CAMERA_NAMES}")
+        raise ConfigError(
+            f"{path}: unknown cameras {sorted(extra)}; the names are fixed: {CAMERA_NAMES}"
+        )
     cameras, camera_fourcc = {}, {}
     for name in CAMERA_NAMES:
         entry = raw_cameras.get(name)
         if isinstance(entry, str):  # top = "/dev/v4l/by-id/..."
             entry = {"device": entry}
         if not isinstance(entry, dict) or not entry.get("device"):
-            raise ConfigError(f'{path}: missing [cameras] {name} (a device path, on macOS a unique ID, or {{ device = "...", fourcc = "YUYV" }})')
+            raise ConfigError(
+                f'{path}: missing [cameras] {name} (a device path, on macOS a unique ID, or {{ device = "...", fourcc = "YUYV" }})'
+            )
         cameras[name] = str(entry["device"])
         camera_fourcc[name] = str(entry.get("fourcc", DEFAULT_FOURCC)).upper()
 
@@ -167,7 +175,9 @@ def mac_cameras() -> list[tuple[str, str]]:
     try:
         out = subprocess.run(
             ["osascript", "-l", "JavaScript", "-e", _LIST_MAC_CAMERAS_JS],
-            capture_output=True, text=True, check=True,
+            capture_output=True,
+            text=True,
+            check=True,
         ).stdout
     except (OSError, subprocess.CalledProcessError) as e:
         raise ConfigError(f"could not list the cameras: {getattr(e, 'stderr', None) or e}") from e
@@ -180,7 +190,9 @@ def mac_camera_index(unique_id: str) -> int:
     if unique_id in ids:
         return ids.index(unique_id)
     found = "; ".join(f'"{uid}" ({name})' for uid, name in cameras) or "none"
-    raise ConfigError(f"no camera with unique ID {unique_id!r} (plugged in?). Cameras on this Mac: {found}")
+    raise ConfigError(
+        f"no camera with unique ID {unique_id!r} (plugged in?). Cameras on this Mac: {found}"
+    )
 
 
 def camera_config(cfg: Config, name: str):
