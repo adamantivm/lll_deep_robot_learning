@@ -1,0 +1,22 @@
+# Julian's desk setup. Template: setups/setup.example.toml
+
+[setup]
+name = "julian_desk"
+notes = "White table. Overhead: Logitech (046d:0825). Wrist: generic USB camera."
+
+[robot]
+port = "/dev/serial/by-id/usb-1a86_USB_Single_Serial_5C93149907-if00"
+id = "my_follower"
+calibration_dir = "setups/julian_desk/calibration"
+
+[teleop]
+type = "vr"
+vr_config = "setups/julian_desk/vr-teleop.toml"
+
+[cameras]
+# Logitech C270: its MJPG stream is corrupt and slow to start, YUYV is clean at 30 fps.
+top = { device = "/dev/v4l/by-id/usb-046d_0825_3A0D27E0-video-index0", fourcc = "YUYV" }
+wrist = "/dev/v4l/by-id/usb-Generic_USB_Camera_200901010001-video-index0"
+
+[hub]
+user = "lazy-learners-lair"
