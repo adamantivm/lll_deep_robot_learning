@@ -1,0 +1,23 @@
+# Jon's desk. See setups/setup.example.toml for what each setting means.
+
+[setup]
+name = "jon_desk"
+notes = "Overhead: Logitech C920 (autofocus). Wrist: generic USB HD camera. Leader arm for teleop."
+
+[robot]
+port = "/dev/serial/by-id/usb-1a86_USB_Single_Serial_5CBC453142-if00"
+id = "jon_follower"
+calibration_dir = "setups/jon_desk/calibration"
+
+[teleop]
+type = "leader"
+leader_port = "/dev/serial/by-id/usb-1a86_USB_Single_Serial_5CBC431305-if00"
+leader_id = "jon_leader"
+leader_calibration_dir = "setups/jon_desk/calibration"
+
+[cameras]
+top = "/dev/v4l/by-id/usb-046d_HD_Pro_Webcam_C920_6191596F-video-index0"
+wrist = "/dev/v4l/by-id/usb-Generic_USB_HD_Camera_200910120001-video-index0"
+
+[hub]
+user = "lazy-learners-lair"

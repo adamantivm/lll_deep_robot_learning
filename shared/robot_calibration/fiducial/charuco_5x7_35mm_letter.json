@@ -1,0 +1,36 @@
+{
+  "board": {
+    "squares_x": 5,
+    "squares_y": 7,
+    "square_mm": 35.0,
+    "marker_mm": 26.0,
+    "dictionary": "DICT_4X4_50",
+    "version": 1,
+    "measured_width_mm": null,
+    "measured_height_mm": null
+  },
+  "layout": {
+    "page_mm": [
+      215.9,
+      279.4
+    ],
+    "board_origin_on_page_mm": [
+      20.45,
+      12.0
+    ],
+    "hover_targets_board_mm": [
+      [
+        -10.225,
+        35.0
+      ],
+      [
+        -10.225,
+        210.0
+      ],
+      [
+        185.225,
+        122.5
+      ]
+    ]
+  }
+}

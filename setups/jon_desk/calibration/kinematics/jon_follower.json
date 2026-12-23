@@ -1,0 +1,114 @@
+{
+  "format": "so101-kinematics-v1",
+  "model": "so101_calib.xml",
+  "calibrated": true,
+  "joints": {
+    "shoulder_pan": {
+      "zero_tick": 1979.0,
+      "sign": 1
+    },
+    "shoulder_lift": {
+      "zero_tick": 2111.202,
+      "sign": 1
+    },
+    "elbow_flex": {
+      "zero_tick": 2090.932,
+      "sign": 1
+    },
+    "wrist_flex": {
+      "zero_tick": 1934.504,
+      "sign": 1
+    },
+    "wrist_roll": {
+      "zero_tick": 2048.5,
+      "sign": 1
+    }
+  },
+  "homing_offsets": {
+    "shoulder_pan": -1397,
+    "shoulder_lift": 1839,
+    "elbow_flex": 1792,
+    "wrist_flex": 1789,
+    "wrist_roll": -1943,
+    "gripper": 1372
+  },
+  "wrist_camera": {
+    "T_gripper_camera": [
+      [
+        0.997139006,
+        0.069673113,
+        0.029316541,
+        -0.00231813
+      ],
+      [
+        0.075504544,
+        -0.899651351,
+        -0.430030826,
+        0.067734659
+      ],
+      [
+        -0.00358692,
+        0.431014042,
+        -0.90233809,
+        -0.007685677
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "intrinsics": {
+      "size": [
+        640,
+        480
+      ],
+      "K": [
+        [
+          478.66509170884103,
+          0.0,
+          334.15242501329345
+        ],
+        [
+          0.0,
+          478.87473701275684,
+          232.69771432856385
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "dist": [
+        0.08444112369069172,
+        -0.09438279481920576,
+        -0.0013571276108667843,
+        0.0003998225774909727
+      ]
+    }
+  },
+  "info": {
+    "sessions": [
+      "outputs/robot_calibration/jon_desk/20261223-223003"
+    ],
+    "views": 77,
+    "zero_std_deg": {
+      "shoulder_pan": 0.0,
+      "shoulder_lift": 0.227,
+      "elbow_flex": 0.219,
+      "wrist_flex": 0.209,
+      "wrist_roll": 0.0
+    },
+    "reprojection_rms_px": 0.301,
+    "held_out_tcp_mm": {
+      "n": 77,
+      "mean": 3.0558197276266204,
+      "median": 2.624116361566195,
+      "p95": 7.1114928651564595,
+      "max": 10.037917884794666
+    },
+    "pan_from_board": false
+  }
+}
