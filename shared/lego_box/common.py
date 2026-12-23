@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -226,6 +227,17 @@ def camera_config(cfg: Config, name: str):
 def camera_configs(cfg: Config) -> dict:
     """LeRobot camera configs for all the cameras (see camera_config)."""
     return {name: camera_config(cfg, name) for name in cfg.cameras}
+
+
+def repo_id_for(cfg: Config, session: str) -> str:
+    """Hub repo id of one recording session: <hub user>/lego_box_<setup>_<session>."""
+    return f"{cfg.hf_user}/lego_box_{cfg.setup}_{session}"
+
+
+def dataset_root(repo_id: str) -> Path:
+    """Local folder LeRobot reads and writes a dataset in (the Hugging Face cache by default)."""
+    base = os.environ.get("HF_LEROBOT_HOME") or Path.home() / ".cache" / "huggingface" / "lerobot"
+    return Path(base) / repo_id
 
 
 SETUP_HELP = "your setup: a folder name in setups/ (e.g. julian_desk), or a path to its setup.toml"

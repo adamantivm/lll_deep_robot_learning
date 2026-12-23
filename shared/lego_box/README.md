@@ -71,3 +71,25 @@ and an episode that starts or ends more than 10° from the rest pose gets a warn
 Camera names (`top`, `wrist`), the rest pose, resolution, fps, joint units and the task text are the same for
 everyone and live in [common.py](common.py), so that all datasets can be merged. Don't change them
 in your setup. Talk to the team first, because changing them makes old datasets incompatible.
+
+## Inspect the dataset locally
+
+Each session is saved in `~/.cache/huggingface/lerobot/<hub user>/lego_box_<setup>_<session>`.
+Check how many episodes it has, then replay one episode (cameras and joint plots) in Rerun:
+
+```bash
+python shared/lego_box/push_dataset.py --setup julian_desk --session main1 --dry-run
+lerobot-dataset-viz --repo-id lazy-learners-lair/lego_box_julian_desk_main1 --episode-index 0
+```
+
+## Push the dataset to Hugging Face
+
+Recording never pushes. When you are happy with a session, log in once (`hf auth login`, with a
+token that can write to the org), then:
+
+```bash
+python shared/lego_box/push_dataset.py --setup julian_desk --session main1
+```
+
+It pushes to the same repo id, private unless you add `--public`. It uses LeRobot's own push, not
+`hf upload`, because LeRobot needs the version tag that its push adds to load the dataset back. 

@@ -32,17 +32,22 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from common import FPS, REST_POSE, SETUP_HELP, TASK, Config, ConfigError, load_config
+from common import (
+    FPS,
+    REST_POSE,
+    SETUP_HELP,
+    TASK,
+    Config,
+    ConfigError,
+    dataset_root,
+    load_config,
+    repo_id_for,
+)
 
 # vr-teleop.toml [teleop] keys the kit recorder understands, and how they reach it.
 RECORDER_FLAGS = {"hand": "--hand"}
 VIA_ENV = {"stale_timeout_s": "LEGO_BOX_STALE_TIMEOUT_S"}
 ARM_JOINTS = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll")
-
-
-def dataset_root(repo_id: str) -> Path:
-    base = os.environ.get("HF_LEROBOT_HOME") or Path.home() / ".cache" / "huggingface" / "lerobot"
-    return Path(base) / repo_id
 
 
 def vr_rest_pose(signs: list[float]) -> str:
@@ -213,7 +218,7 @@ def main() -> int:
     if extra and cfg.teleop != "vr":
         sys.exit("arguments after `--` are only for the VR recorder")
 
-    repo_id = f"{cfg.hf_user}/lego_box_{cfg.setup}_{args.session}"
+    repo_id = repo_id_for(cfg, args.session)
     root = dataset_root(repo_id)
     if root.exists() and not args.resume:
         sys.exit(
