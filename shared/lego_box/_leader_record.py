@@ -16,7 +16,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from _recording import install_start_gate, rest_offsets
+from _recording import install_start_gate, phase, record_with_viewer, rest_offsets
 from common import FPS, TASK, Config, camera_configs, load_config
 from lerobot.configs.dataset import DatasetRecordConfig
 from lerobot.robots.so_follower import SO101Follower, SO101FollowerConfig
@@ -39,6 +39,7 @@ CONTROLS = """
              ←    DISCARD it and go back to READY
              Esc  save it and end the session
   Rest pose: fully folded, wrist up, gripper open. Episodes start and end there.
+  After an episode ends, wait for the READY banner: keys pressed while it saves are ignored.
   Still frames before the first motion are not recorded (except the last 0.3 s).
 ──────────────────────────────────────────────────────────────────
 """
@@ -102,12 +103,11 @@ def main() -> None:
     cfg = load_config(args.setup)
 
     bring_follower_to_leader(cfg)
-    install_start_gate(
-        ready="READY: teleop is live, nothing is saved. Press → to start recording.",
-        recording="RECORDING: end at the rest pose, then → saves, ← discards.",
-    )
+    install_start_gate(recording="RECORDING: end at the rest pose, then → saves, ← discards.")
+    phase["ready_hint"] = "→ to record  ·  Esc to end the session"
     print(CONTROLS, flush=True)
-    lerobot_record.record(
+    record_with_viewer(
+        lerobot_record.record,
         lerobot_record.RecordConfig(
             robot=follower_config(cfg, cameras=camera_configs(cfg)),
             teleop=leader_config(cfg),
@@ -124,7 +124,7 @@ def main() -> None:
             ),
             display_data=args.display_data,
             resume=args.resume,
-        )
+        ),
     )
 
 

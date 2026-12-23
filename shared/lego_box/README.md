@@ -55,8 +55,12 @@ passthrough).
 |---|---|---|
 | Start an episode | tap B | → |
 | Save | tap B: the arm **returns to rest by itself**, then it saves | bring the leader **back to rest by hand**, then → |
-| Discard | hold B (1 s) | ← |
+| Discard | hold B (1 s): 3 s later the arm **returns to rest by itself** | ← (bring the leader back to rest by hand) |
 | End the session | hold B in READY | Esc |
+
+After an episode ends, the recorder saves it (a few seconds, encoding the video): **wait for the
+large READY banner** before pressing anything, presses while saving are ignored. With
+`--display-data` the viewer window closes when the session ends.
 
 Leader arm: at startup the script waits until the leader is at rest, then moves the follower slowly
 to it. On macOS, allow your terminal under Privacy & Security → Accessibility (and Input Monitoring),
