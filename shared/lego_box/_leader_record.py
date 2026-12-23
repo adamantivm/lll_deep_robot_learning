@@ -16,7 +16,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from _recording import install_start_gate, phase, record_with_viewer, rest_offsets
+from _recording import install_start_gate, phase, rest_offsets
 from common import FPS, TASK, Config, camera_configs, load_config
 from lerobot.configs.dataset import DatasetRecordConfig
 from lerobot.robots.so_follower import SO101Follower, SO101FollowerConfig
@@ -106,8 +106,7 @@ def main() -> None:
     install_start_gate(recording="RECORDING: end at the rest pose, then → saves, ← discards.")
     phase["ready_hint"] = "→ to record  ·  Esc to end the session"
     print(CONTROLS, flush=True)
-    record_with_viewer(
-        lerobot_record.record,
+    lerobot_record.record(
         lerobot_record.RecordConfig(
             robot=follower_config(cfg, cameras=camera_configs(cfg)),
             teleop=leader_config(cfg),

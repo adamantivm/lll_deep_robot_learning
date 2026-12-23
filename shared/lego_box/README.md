@@ -59,8 +59,7 @@ passthrough).
 | End the session | hold B in READY | Esc |
 
 After an episode ends, the recorder saves it (a few seconds, encoding the video): **wait for the
-large READY banner** before pressing anything, presses while saving are ignored. With
-`--display-data` the viewer window closes when the session ends.
+large READY banner** before pressing anything, presses while saving are ignored.
 
 Leader arm: at startup the script waits until the leader is at rest, then moves the follower slowly
 to it. On macOS, allow your terminal under Privacy & Security → Accessibility (and Input Monitoring),

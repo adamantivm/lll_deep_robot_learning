@@ -36,7 +36,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 KIT_EXAMPLES = HERE.parent / "vr_teleop" / "vr-teleop-kit" / "examples"
 sys.path.insert(0, str(HERE))
-from _recording import phase, record_with_viewer
+from _recording import phase
 from common import camera_configs, load_config
 
 sys.path.insert(0, str(KIT_EXAMPLES))  # record_so101 imports teleop_so101 from its own folder
@@ -282,7 +282,7 @@ _orig_record = lerobot_record.record
 def _record(cfg):
     print(CONTROLS, flush=True)
     phase["ready_hint"] = "tap B to record  ·  hold B to end the session"
-    return record_with_viewer(_orig_record, cfg)
+    return _orig_record(cfg)
 
 
 lerobot_record.record = _record
