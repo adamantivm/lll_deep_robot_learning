@@ -13,6 +13,7 @@ setups/
     calibration/            # LeRobot calibration, in LeRobot's own layout:
       robots/so_follower/<id>.json
       teleoperators/so_leader/<id>.json   # with a leader arm
+      kinematics/<id>.json                # measured joint zeros + wrist camera (shared/robot_calibration)
 ```
 
 ## Add yours
@@ -37,6 +38,10 @@ lerobot-calibrate --teleop.type=so101_leader --teleop.port=<port> --teleop.id=<i
 ```
 
 Check it with `python shared/lego_box/check_setup.py --setup <you>_desk`.
+
+`calibration/kinematics/<id>.json` is written by `shared/robot_calibration/` (see its README). It says
+at which tick each joint is at the robot model's zero, which LeRobot's file cannot: forward
+kinematics that should match the real arm reads it. LeRobot itself ignores it.
 
 ## Rules
 
