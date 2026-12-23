@@ -1,6 +1,8 @@
 """Recording behaviour shared by the VR and leader-arm recorders. Importing it installs it:
 
-- phase tracking: `phase["recording"]` is True while an episode is being recorded;
+- phase tracking: `phase["state"]` is "ready" (waiting to start an episode), "recording", or "busy"
+  (starting up, or saving an episode: controls are ignored until READY);
+- a large READY banner, so it is hard to miss which phase you are in;
 - idle start trimmed: frames are written only from IDLE_PREROLL_S before the first motion, so an
   episode does not begin with seconds of a still arm;
 - rest check: an episode that starts or ends more than REST_TOLERANCE from REST_POSE gets a warning
@@ -38,26 +40,41 @@ def rest_offsets(pose: dict[str, float]) -> list[str]:
 
 # --- phase tracking -------------------------------------------------------------------------
 # record() calls record_loop with a dataset while recording, and without one in the READY gate
-# and the reset phase. Installed before any gate, so a gate calls this wrapper.
+# (long) and the reset phase (0 s, since the gate replaces it). Installed before any gate, so a
+# gate calls this wrapper. Between loops (saving an episode, encoding its videos) the state is
+# "busy". Each recorder sets `ready_hint` to its own controls.
 
-phase = {"recording": False, "episode_started": False}
+phase = {"state": "busy", "episode_started": False, "saved": 0, "ready_hint": ""}
 _orig_record_loop = lerobot_record.record_loop
 
 
+def _ready_banner() -> str:
+    bar = "█" * 64
+    saved = f"{phase['saved']} saved this session"
+    return f"\n\n\n{bar}\n\n    READY   ·   {saved}   ·   {phase['ready_hint']}\n\n{bar}\n\n"
+
+
 def _tracked_record_loop(*args, **kwargs):
-    phase["recording"] = kwargs.get("dataset") is not None
-    if phase["recording"]:
+    events = kwargs.get("events") or {}
+    if kwargs.get("dataset") is not None:
+        phase["state"] = "recording"
         phase["episode_started"] = True
+    elif kwargs.get("control_time_s", 0) > 0:  # the READY gate
+        events["exit_early"] = False  # drop a start/save pressed while we were busy
+        phase["state"] = "ready"
+        print(_ready_banner(), flush=True)
     try:
         return _orig_record_loop(*args, **kwargs)
     finally:
-        phase["recording"] = False
+        if phase["state"] == "recording":
+            print("\n    … episode ended: saving, wait for READY …\n", flush=True)
+        phase["state"] = "busy"
 
 
 lerobot_record.record_loop = _tracked_record_loop
 
 
-def install_start_gate(ready: str, recording: str) -> None:
+def install_start_gate(recording: str) -> None:
     """Before each episode, run the same loop without a dataset (teleop live, nothing written)
     until the operator ends it with the "next" control (→ on the keyboard)."""
     orig = lerobot_record.record_loop
@@ -65,7 +82,6 @@ def install_start_gate(ready: str, recording: str) -> None:
     def gated_record_loop(*args, **kwargs):
         events = kwargs.get("events") or {}
         if not args and kwargs.get("dataset") is not None and not events.get("stop_recording"):
-            print(ready, flush=True)
             gate_kwargs = {k: v for k, v in kwargs.items() if k != "dataset"}
             gate_kwargs["control_time_s"] = START_GATE_MAX_S
             orig(**gate_kwargs)
@@ -164,6 +180,9 @@ def _save_episode(self, episode_data=None, *args, **kwargs):
             return None
         _check_rest(self)
         _reset_episode()
+        result = _orig_save_episode(self, episode_data, *args, **kwargs)
+        phase["saved"] += 1
+        return result
     return _orig_save_episode(self, episode_data, *args, **kwargs)
 
 

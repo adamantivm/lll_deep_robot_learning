@@ -8,8 +8,10 @@ Parts of the kit recorder are replaced before calling its main(), so the kit its
   that accepts the certificate and needs only the B button of the hand driving the arm
   (see CONTROLS);
 - return to rest: tapping B while recording first ramps the arm to the rest pose (the teleop's own
-  "go home" ramp, so it is recorded as normal actions), then saves the episode. The rest pose comes
-  from SO101_REST_POSE, set by record.py from common.REST_POSE;
+  "go home" ramp, so it is recorded as normal actions), then saves the episode. Discarding returns
+  to rest too, DISCARD_REST_DELAY_S later. The rest pose comes from SO101_REST_POSE, set by
+  record.py from common.REST_POSE;
+- B is ignored while an episode is being saved (wait for READY);
 - IK joint limits widened to include the rest pose: the folded arm is outside the URDF limits, and
   the IK would otherwise snap it inside them (a ~10° wrist flick) the moment teleop engages.
 Idle-start trim, the rest check and skipping empty episodes come from _recording.py.
@@ -52,6 +54,8 @@ HOLD_S = 1.0  # B held at least this long is a "hold", shorter is a "tap"
 B_BUTTON_INDEX = record_so101.EPISODE_BUTTON_INDEX  # B on the right controller, Y on the left
 RAMP_START_TIMEOUT_S = 1.0  # no ramp by then (no fresh xr_frames): save without returning
 RAMP_SETTLE_S = 0.3  # keep recording this long at rest after the ramp ends
+DISCARD_REST_DELAY_S = 3.0  # after a discard, wait this long, then return to rest
+READY_WAIT_S = 30.0  # after a discard, give up returning to rest if READY doesn't come by then
 IK_REST_MARGIN_RAD = np.radians(2.0)  # IK limits reach this far past the rest pose
 
 CONTROLS = """
@@ -61,11 +65,12 @@ CONTROLS = """
              tap B   → start recording
              hold B  → end the session (1 s)
   RECORDING  tap B   → arm returns to rest (recorded), then the episode is SAVED
-             hold B  → DISCARD the episode and go back to READY (1 s)
+             hold B  → DISCARD the episode (1 s); 3 s later the arm returns to rest
+  SAVING     B is ignored: wait for the READY banner
   Keyboard (terminal): → save · ← discard · Esc end the session (saves a recording episode)
   Rest pose: fully folded, wrist up, gripper open. Episodes start and end there.
   Still frames before the first motion are not recorded (except the last 0.3 s).
-  The terminal shows READY / RECORDING; the headset does not.
+  The terminal shows READY / RECORDING / saving; the headset does not.
 ──────────────────────────────────────────────────────
 """
 
@@ -118,25 +123,48 @@ def _update_arm(self, ctrl, yaw_now, gap_s):
 SO101QuestTeleoperator._update_arm = _update_arm
 
 
-async def _return_then_save(events: dict) -> None:
-    """Ramp to rest, wait for it to end, then end the episode (it is saved)."""
+async def _start_ramp(state: str):
+    """Ask for the rest ramp; the teleop running it, or None if it didn't start (no fresh
+    xr_frames, or the phase left `state`)."""
     ramp["requested"] = True
     deadline = time.monotonic() + RAMP_START_TIMEOUT_S
     teleop = ramp["teleop"]
     while not (teleop and teleop._arm["ramp_active"]):
-        if time.monotonic() > deadline or not phase["recording"]:
+        if time.monotonic() > deadline or phase["state"] != state:
             ramp["requested"] = False
-            logger.warning("return to rest did not start, saving the episode where it is")
-            events["exit_early"] = True
-            return
+            return None
         await asyncio.sleep(0.02)
         teleop = ramp["teleop"]
-    while teleop._arm["ramp_active"] and phase["recording"]:
+    return teleop
+
+
+async def _return_then_save(events: dict) -> None:
+    """Ramp to rest, wait for it to end, then end the episode (it is saved)."""
+    teleop = await _start_ramp("recording")
+    if teleop is None:
+        logger.warning("return to rest did not start, saving the episode where it is")
+        events["exit_early"] = True
+        return
+    while teleop._arm["ramp_active"] and phase["state"] == "recording":
         await asyncio.sleep(0.02)
     await asyncio.sleep(RAMP_SETTLE_S)
-    if phase["recording"] and not events.get("rerecord_episode"):
+    if phase["state"] == "recording" and not events.get("rerecord_episode"):
         logger.info("at rest → saving the episode")
         events["exit_early"] = True
+
+
+async def _rest_after_discard() -> None:
+    """DISCARD_REST_DELAY_S after a discard, once READY, ramp to rest (not recorded)."""
+    await asyncio.sleep(DISCARD_REST_DELAY_S)
+    deadline = time.monotonic() + READY_WAIT_S
+    while phase["state"] != "ready":
+        if phase["state"] == "recording" or time.monotonic() > deadline:
+            return  # a new episode already started, or the session is ending
+        await asyncio.sleep(0.05)
+    if await _start_ramp("ready") is None:
+        logger.warning("return to rest did not start: click the thumbstick to park the arm")
+    else:
+        logger.info("returning to rest after the discard")
 
 
 # --- episode buttons ------------------------------------------------------------------------
@@ -157,7 +185,9 @@ def _ssl_context(url: str):
 
 
 def _on_tap(events: dict, returning: dict) -> None:
-    if not phase["recording"]:
+    if phase["state"] == "busy":
+        logger.info("B ignored: saving the last episode, wait for READY")
+    elif phase["state"] == "ready":
         logger.info("B tap → start recording")
         events["exit_early"] = True
     elif returning["task"] is None or returning["task"].done():
@@ -168,10 +198,13 @@ def _on_tap(events: dict, returning: dict) -> None:
 
 
 def _on_hold(events: dict) -> None:
-    if phase["recording"]:
-        logger.info("B hold → discard the episode")
+    if phase["state"] == "busy":
+        logger.info("B ignored: saving the last episode, wait for READY")
+    elif phase["state"] == "recording":
+        logger.info("B hold → discard the episode; back to rest in %.0f s", DISCARD_REST_DELAY_S)
         events["rerecord_episode"] = True
         events["exit_early"] = True
+        asyncio.get_running_loop().create_task(_rest_after_discard())
     else:
         logger.info("B hold → end the session")
         events["stop_recording"] = True
@@ -248,6 +281,7 @@ _orig_record = lerobot_record.record
 
 def _record(cfg):
     print(CONTROLS, flush=True)
+    phase["ready_hint"] = "tap B to record  ·  hold B to end the session"
     return _orig_record(cfg)
 
 

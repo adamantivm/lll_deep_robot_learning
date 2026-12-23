@@ -2,7 +2,7 @@
 
 [setup]
 name = "julian_desk"
-notes = "White table. Overhead: Logitech (046d:0825). Wrist: generic USB camera."
+notes = "White table, black arm. Overhead: Logitech (046d:0825). Wrist: generic USB camera."
 
 [robot]
 port = "/dev/serial/by-id/usb-1a86_USB_Single_Serial_5C93149907-if00"
