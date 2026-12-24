@@ -29,7 +29,8 @@ Train any LeRobot policy on a cloud GPU from a run file. Design and reasoning: [
    modal run shared/cloud_train/modal_train.py --run playground/<you>/train_runs/<name>.toml --probe
    ```
 
-3. Train. `--detach` keeps it running if your laptop disconnects:
+3. Train. With `--detach` the run keeps going if you close the terminal or your laptop disconnects
+   (without it, closing the terminal stops the run):
 
    ```bash
    modal run --detach shared/cloud_train/modal_train.py --run playground/<you>/train_runs/<name>.toml
