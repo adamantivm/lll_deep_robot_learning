@@ -5,7 +5,8 @@
     gpu = "L40S"                            # optional, see GPU_DEFAULT …
     [train]                                 # passed to lerobot-train: a.b = 1 → --a.b=1
     dataset.repo_id = "lazy-learners-lair/lego_box_julian_desk_smoke2"
-    policy.type = "act"
+    policy.type = "act"                     # train from scratch, or instead:
+    # policy.path = "lerobot/smolvla_base"  # fine-tune a pretrained model (Hub repo or local dir)
     steps = 50000
 
 The launcher owns the output directory, the model repo and Trackio, so those can't be set in [train].
@@ -38,7 +39,8 @@ OWNED_BY_LAUNCHER = (
     "trackio.",
     "job.",
 )
-REQUIRED_TRAIN = ("dataset.repo_id", "policy.type")
+REQUIRED_TRAIN = ("dataset.repo_id",)
+POLICY_KEYS = ("policy.type", "policy.path")  # exactly one: from scratch, or fine-tune
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$")
 
 # --probe: log often, never save, push or track; the launcher stops it after a few log lines.
@@ -71,6 +73,13 @@ class Run:
     @property
     def model_repo(self) -> str:
         return f"{self.hub_org}/{self.name}"
+
+    @property
+    def policy(self) -> str:
+        """What is trained, for logs: the policy type, or the pretrained model it starts from."""
+        if "policy.path" in self.train:
+            return f"fine-tune of {self.train['policy.path']}"
+        return str(self.train["policy.type"])
 
     @property
     def steps(self) -> int:
@@ -123,6 +132,12 @@ def load_run(path: str | Path) -> Run:
     missing = [key for key in REQUIRED_TRAIN if key not in train]
     if missing:
         raise RunFileError(f"{path}: [train] needs {missing}")
+    policy_keys = [key for key in POLICY_KEYS if key in train]
+    if len(policy_keys) != 1:
+        raise RunFileError(
+            f"{path}: [train] needs exactly one of policy.type (train from scratch) "
+            f"or policy.path (fine-tune a pretrained model), found {policy_keys or 'neither'}"
+        )
     extra = set(data) - {"run", "train"}
     if extra:
         raise RunFileError(f"{path}: unknown sections {sorted(extra)}; use [run] and [train]")

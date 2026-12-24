@@ -236,7 +236,7 @@ def main(run: str, probe: bool = False) -> None:
         print(f"note: no price for GPU {spec.gpu!r}; the --probe estimate will skip it")
 
     print(
-        f"run {spec.name}: {spec.train['policy.type']} on {spec.train['dataset.repo_id']}, "
+        f"run {spec.name}: {spec.policy} on {spec.train['dataset.repo_id']}, "
         f"{spec.steps} steps, {spec.gpu} + {spec.cpu} CPUs{' (probe)' if probe else ''}"
     )
     function = train.with_options(
@@ -245,7 +245,9 @@ def main(run: str, probe: bool = False) -> None:
         memory=spec.memory_gb * 1024,
         timeout=int(PROBE_MAX_S + 600 if probe else spec.timeout_h * 3600),
     )
-    result = function.remote(
+    # spawn, not remote: a call made with .remote() is cancelled when this client dies (terminal closed,
+    # container stopped), even with --detach. A spawned call belongs to the app and keeps running.
+    call = function.spawn(
         spec.name,
         spec.lerobot_args(probe=probe),
         spec.text,
@@ -254,6 +256,12 @@ def main(run: str, probe: bool = False) -> None:
         trackio_space=spec.trackio_space,
         trackio_project=TRACKIO_PROJECT,
     )
+    if not probe:
+        print(
+            "Training runs on Modal now. With --detach it survives closing this terminal; "
+            "follow it at https://modal.com/apps"
+        )
+    result = call.get()
 
     if not probe:
         print(f"done: https://huggingface.co/{spec.model_repo}")

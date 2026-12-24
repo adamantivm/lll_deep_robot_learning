@@ -45,7 +45,9 @@
     "source=lll-uv-cache,target=/home/vscode/.cache/uv,type=volume",
     "source=lll-hf-cache,target=/home/vscode/.cache/huggingface,type=volume",
     // GitHub CLI login (per machine)
-    "source=lll-gh-config,target=/home/vscode/.config/gh,type=volume"
+    "source=lll-gh-config,target=/home/vscode/.config/gh,type=volume",
+    // Modal token (`modal setup`, per machine; see MODAL_CONFIG_PATH below)
+    "source=lll-modal-config,target=/home/vscode/.config/modal,type=volume"
   ],
 
   "containerEnv": {
@@ -54,6 +56,9 @@
     "NVIDIA_DRIVER_CAPABILITIES": "all",
     "DISPLAY": "${localEnv:DISPLAY}",
     "HF_HOME": "/home/vscode/.cache/huggingface",
+    // Modal keeps its token in ~/.modal.toml by default, which a rebuild wipes; this puts it in the
+    // lll-modal-config volume instead.
+    "MODAL_CONFIG_PATH": "/home/vscode/.config/modal/modal.toml",
     "QT_X11_NO_MITSHM": "1"
   },
 

@@ -7,7 +7,8 @@ Train any LeRobot policy on a cloud GPU from a run file. Design and reasoning: [
 1. Create a Modal account at https://modal.com and **add a credit card** in your workspace settings.
    The free Starter plan gives only $1/month of credits until a card is on file, then $30/month.
 2. `modal setup` — opens the browser and saves a token in `~/.modal.toml`.
-   In the devcontainer that file is lost on rebuild: run `modal setup` again.
+   In the devcontainer it goes to the `lll-modal-config` volume (`MODAL_CONFIG_PATH`), so it
+   survives rebuilds; run `modal setup` once per machine.
 3. Store your Hugging Face token as a Modal secret (it needs write access to `lazy-learners-lair`,
    to push models and the Trackio dashboard):
 
@@ -20,13 +21,16 @@ Train any LeRobot policy on a cloud GPU from a run file. Design and reasoning: [
 1. Write a run file, e.g. `playground/<you>/train_runs/<name>.toml`
    (example: [playground/julian/train_runs/act_lego_box_smoke2.toml](../../playground/julian/train_runs/act_lego_box_smoke2.toml)).
    `[run]` = launcher settings (see `runfile.py`), `[train]` = `lerobot-train` options.
+   `[train]` needs `dataset.repo_id` and either `policy.type` (train from scratch, e.g. `"act"`) or
+   `policy.path` (fine-tune a pretrained model, e.g. `"lerobot/smolvla_base"`).
 2. Probe first (~5–10 min, a few cents): measures speed and estimates the full run's time and cost.
 
    ```bash
    modal run shared/cloud_train/modal_train.py --run playground/<you>/train_runs/<name>.toml --probe
    ```
 
-3. Train. `--detach` keeps it running if your laptop disconnects:
+3. Train. With `--detach` the run keeps going if you close the terminal or your laptop disconnects
+   (without it, closing the terminal stops the run):
 
    ```bash
    modal run --detach shared/cloud_train/modal_train.py --run playground/<you>/train_runs/<name>.toml
