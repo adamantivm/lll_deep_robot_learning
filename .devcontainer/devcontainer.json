@@ -49,6 +49,8 @@
   ],
 
   "containerEnv": {
+    // UTF-8 locale: without it bash miscounts the width of the prompt's "➜" and line wrap breaks.
+    "LANG": "C.UTF-8",
     "NVIDIA_DRIVER_CAPABILITIES": "all",
     "DISPLAY": "${localEnv:DISPLAY}",
     "HF_HOME": "/home/vscode/.cache/huggingface",
