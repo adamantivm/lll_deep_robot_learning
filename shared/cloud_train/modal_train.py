@@ -236,7 +236,7 @@ def main(run: str, probe: bool = False) -> None:
         print(f"note: no price for GPU {spec.gpu!r}; the --probe estimate will skip it")
 
     print(
-        f"run {spec.name}: {spec.train['policy.type']} on {spec.train['dataset.repo_id']}, "
+        f"run {spec.name}: {spec.policy} on {spec.train['dataset.repo_id']}, "
         f"{spec.steps} steps, {spec.gpu} + {spec.cpu} CPUs{' (probe)' if probe else ''}"
     )
     function = train.with_options(
