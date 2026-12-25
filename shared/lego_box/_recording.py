@@ -18,7 +18,7 @@ import logging
 from collections import deque
 
 import numpy as np
-from common import REST_POSE, REST_TOLERANCE
+from common import rest_offsets
 from lerobot.datasets.lerobot_dataset import LeRobotDataset
 from lerobot.scripts import lerobot_record
 
@@ -27,15 +27,6 @@ logger = logging.getLogger("lego_box")
 IDLE_MOTION_THRESHOLD = 2.0  # degrees (gripper: 0–100 units) from the episode's first action
 IDLE_PREROLL_S = 0.3  # still frames kept before the first motion
 START_GATE_MAX_S = 24 * 3600  # READY lasts until the operator starts the episode
-
-
-def rest_offsets(pose: dict[str, float]) -> list[str]:
-    """Joints farther than REST_TOLERANCE from REST_POSE, e.g. ["elbow_flex +14"]."""
-    return [
-        f"{name.removesuffix('.pos')} {pose[name] - rest:+.0f}"
-        for name, rest in REST_POSE.items()
-        if name in pose and abs(pose[name] - rest) > REST_TOLERANCE
-    ]
 
 
 # --- phase tracking -------------------------------------------------------------------------
