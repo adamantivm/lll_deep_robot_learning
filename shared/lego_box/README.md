@@ -93,3 +93,17 @@ python shared/lego_box/push_dataset.py --setup julian_desk --session main1
 
 It pushes to the same repo id, private unless you add `--public`. It uses LeRobot's own push, not
 `hf upload`, because LeRobot needs the version tag that its push adds to load the dataset back. 
+## Run a trained policy on the arm
+
+Put the arm in the rest pose, clear the table except for the Lego block and the box, and keep a
+hand near Ctrl-C or the power switch. Then:
+
+```bash
+python shared/lego_box/run_policy.py --setup julian_desk \
+    --policy lazy-learners-lair/smolvla_lego_box_julian_desk_01 --display-data
+```
+
+One run is one trial (40 s, `--duration` to change it). The script refuses to start if the arm
+is not at rest, and moves it back to where it started at the end or on Ctrl-C. It uses your
+setup's cameras and the camera renaming the model was trained with, so it works for any model
+trained on Lego box data. `--dry-run` checks everything without moving the arm.

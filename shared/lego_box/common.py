@@ -229,6 +229,15 @@ def camera_configs(cfg: Config) -> dict:
     return {name: camera_config(cfg, name) for name in cfg.cameras}
 
 
+def rest_offsets(pose: dict[str, float]) -> list[str]:
+    """Joints farther than REST_TOLERANCE from REST_POSE, e.g. ["elbow_flex +14"]."""
+    return [
+        f"{name.removesuffix('.pos')} {pose[name] - rest:+.0f}"
+        for name, rest in REST_POSE.items()
+        if name in pose and abs(pose[name] - rest) > REST_TOLERANCE
+    ]
+
+
 def repo_id_for(cfg: Config, session: str) -> str:
     """Hub repo id of one recording session: <hub user>/lego_box_<setup>_<session>."""
     return f"{cfg.hf_user}/lego_box_{cfg.setup}_{session}"
