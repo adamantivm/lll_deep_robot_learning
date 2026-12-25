@@ -10,6 +10,7 @@ currents give away. A frozen arm keeps its torque on and stays where it is; park
     --dry-run      plan and draw the plan only: no torque, no motion (works without a terminal)
     --until hold   stop after a first step: hold, unfold, sweep, wiggle, A, B (default: everything)
     --speed 10     top speed of the fastest joint, degrees per second (2 to 200)
+    --initial-speed 6   the same, for the first movement: opening the gripper and unfolding
 
 The arm has to lie folded in its rest pose when this starts: limp, or holding there. A stop while
 the arm is still in its rest pose switches the torque off again. On an arm that has no
@@ -133,6 +134,7 @@ class Run:
         self.views: list[View] = []
         self.trail = [self.hub_ticks]  # goals since the first look-down pose: the way back
         self.speed, self.slow = args.speed, min(args.speed, 6.0)
+        self.initial_speed = args.initial_speed
         self.sheet_reference = None
         self.planner = estimate.planner(calibration, board, seed=args.seed)
         # park.py reads these after a stop: where to pass through and where home is
@@ -345,9 +347,11 @@ class Run:
             say("released")
             return
 
-        say(f"opening the gripper, then unfolding to the first look-down pose at {self.slow:g}°/s")
-        monitor.move(np.r_[arm.goal[:5], self.grip], self.speed)
-        monitor.move(self.hub_ticks, self.slow)
+        say(
+            f"opening the gripper, then unfolding to the first look-down pose at {self.initial_speed:g}°/s"
+        )
+        monitor.move(np.r_[arm.goal[:5], self.grip], self.initial_speed)
+        monitor.move(self.hub_ticks, self.initial_speed)
         self.record("hub", "hub", self.hub.q)
         if len(self.views[-1].detection.marker_ids) < 2:
             self.freeze(
@@ -502,6 +506,13 @@ def main() -> int:
         help="top speed of the fastest joint, deg/s (2-200; default 10)",
     )
     parser.add_argument(
+        "--initial-speed",
+        type=float,
+        default=6.0,
+        help="the same, for the first movement: opening the gripper and unfolding to the "
+        "first look-down pose, deg/s (2-200; default 6)",
+    )
+    parser.add_argument(
         "--poses", type=int, default=40, help="poses in the last stage (default 40)"
     )
     parser.add_argument(
@@ -546,6 +557,8 @@ def main() -> int:
     args = parser.parse_args()
     if not 2.0 <= args.speed <= MAX_SPEED:
         parser.error(f"--speed must be between 2 and {MAX_SPEED:g} deg/s")
+    if not 2.0 <= args.initial_speed <= MAX_SPEED:
+        parser.error(f"--initial-speed must be between 2 and {MAX_SPEED:g} deg/s")
 
     try:
         cfg = load_config(args.setup)
@@ -669,7 +682,9 @@ def main() -> int:
         )
         return 1
     say("")
-    say(f"About to MOVE the follower arm '{cfg.robot_id}' at up to {args.speed:g}°/s.")
+    say(
+        f"About to MOVE the follower arm '{cfg.robot_id}' at up to {max(args.speed, args.initial_speed):g}°/s."
+    )
     say(
         f"  - Keep clear: {limit[0] * 100 + 5:.0f} cm in front of the base, {limit[1] * 100 + 5:.0f} cm to each side, {limit[2] * 100 + 5:.0f} cm up."
     )
@@ -702,6 +717,7 @@ def main() -> int:
             args.label,
             {
                 "speed_deg_s": args.speed,
+                "initial_speed_deg_s": args.initial_speed,
                 "stages": stages,
                 "until": args.until,
                 "estimate": estimate.to_json(),

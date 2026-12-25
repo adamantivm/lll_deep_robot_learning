@@ -101,7 +101,14 @@ def make_run(
         cfg, board.spec, cal, assumed, (640, 480), extra={"estimate": estimate.to_json()}
     )
     args = SimpleNamespace(
-        speed=SPEED, poses=poses, revisit=2, until=until, pause=False, keep_torque=False, seed=0
+        speed=SPEED,
+        initial_speed=min(SPEED, 6.0),
+        poses=poses,
+        revisit=2,
+        until=until,
+        pause=False,
+        keep_torque=False,
+        seed=0,
     )
     run = collect.Run(
         args, cfg, session, board, cal, estimate, monitor, wrist, None, hub, legs, rest, stages

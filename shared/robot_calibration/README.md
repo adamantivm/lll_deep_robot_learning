@@ -70,7 +70,8 @@ part, calibrate your arm and commit its kinematics file.
 - **Speed** is `--speed`, in degrees per second for the fastest joint: default 10, at most 200,
   which is about what the servos reach (asked for 300, jon_desk's topped out near 200 and the lag
   check stopped the run; at 200 that check is close to its limit, 120 leaves room). The first
-  unfold of a run never exceeds 6. Most of a run is spent standing still for the pictures, not
+  movement of a run (opening the gripper, unfolding to the first look-down pose) has its own
+  `--initial-speed`, in the same units: default 6. Most of a run is spent standing still for the pictures, not
   moving: ten poses took 125 s at 60°/s and 109 s at 200°/s.
 - **Pictures are only taken at rest**: the joint readings must not have changed for 0.15 s before
   a frame counts, five frames in a row must show the target in the same place, and any joint
