@@ -1,6 +1,6 @@
 """Train a LeRobot policy on Modal from a run file (see DESIGN.md and README.md).
 
-    modal run --detach shared/cloud_train/modal_train.py --run playground/<you>/train_runs/<name>.toml
+    modal run --detach shared/cloud_train/modal_train.py --run training_runs/<name>.toml
     modal run shared/cloud_train/modal_train.py --run <file> --probe    # ~5 min: speed + cost estimate
 
 The model is pushed to the Hub (<hub_org>/<run name>, with run.toml next to it). Metrics go to

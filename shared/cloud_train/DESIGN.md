@@ -34,7 +34,7 @@ Both **Modal** and **Hyperstack** get a launcher; **Modal first**, Hyperstack la
 
 `shared/cloud_train/`, independent of any task:
 
-- **One run file per training run** (TOML, kept in git, e.g. `playground/<you>/train_runs/<name>.toml`):
+- **One run file per training run** (TOML, kept in git, e.g. `training_runs/<name>.toml`):
   `[run]` holds the launcher settings (GPU, CPUs, time limit, output repo); `[train]` is passed
   key by key to `lerobot-train` (`policy.type = "act"` → `--policy.type=act`). New LeRobot
   options need no code changes, and the command line stays short:
