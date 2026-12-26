@@ -48,9 +48,18 @@ Without VS Code: `npx @devcontainers/cli up --workspace-folder .` then
 
 ```
 .devcontainer/   container definition (Dockerfile, devcontainer.json, host/container setup scripts)
+setups/          one folder per arm: ports, cameras, calibration
+tasks/           one file per task: instruction text, how a trial is scored
+recordings/      one file per dataset: notes, bad episodes, version on the Hub
+training_runs/   one file per training run: data, model, settings
 playground/<you> personal scratch space: commit freely, no review
 shared/          code that graduated from playground and that several of us use (via PR)
 notes/           learning notes, links, experiment write-ups
 scripts/         repo-level utilities (check_env.py)
-outputs/, data/  git-ignored: datasets, checkpoints, videos (share them via HF Hub / W&B)
+outputs/, data/  git-ignored: datasets, checkpoints, videos (share them via the HF Hub)
 ```
+
+`training_mixes/` and `evaluations/` will join them with their first file. Git holds the small files
+people write; datasets and models live on the Hub, under the **same name** as the file about them.
+Anyone can add files to these folders. Why it's organized this way:
+[workflow-design.md](playground/julian/docs/workflow-design.md).

@@ -1,7 +1,7 @@
 # Lego box: learned pick-and-place on the SO-101
 
-**Status: plan, nothing built yet.** Feedback welcome on the draft PR, especially on the
-[settings everyone must share](#settings-everyone-must-share).
+**Status:** recording, cloud training and running a policy work. Next: the evaluation protocol (step 5).
+This is the original plan; how to use the scripts is in [`shared/so101`](../shared/so101/README.md).
 
 ## Goal
 
@@ -12,12 +12,12 @@ box**:
 - the **same policy running on a second arm** with a slightly different setup: same robot, wrist
   and overhead cameras, but a different table and overhead camera position.
 
-The tooling lives here in `shared/lego_box/`, so anyone can record and train with only a personal
+The tooling lives in `shared/so101/`, so anyone can record and train with only a personal
 config file.
 
 ## Approach in one paragraph
 
-Record teleoperated demonstrations, either with the Meta Quest ([`shared/vr_teleop`](../vr_teleop/))
+Record teleoperated demonstrations, either with the Meta Quest ([`shared/vr_teleop`](../shared/vr_teleop/))
 or with a leader arm. Fine-tune **SmolVLA** from `lerobot/smolvla_base` on a cloud GPU (Hyperstack),
 and train **ACT** on the same data as a cheap baseline. Run the checkpoints locally on the arm.
 SmolVLA is the main bet because it was pretrained on many community SO-100/101 setups, which
@@ -59,24 +59,15 @@ arm absorb its calibration anyway.
 - Datasets and checkpoints go to **private Hugging Face Hub repos** named
   `<hf_user>/lego_box_<setup>_<session>`, never into git.
 
-## Planned layout
+## Layout
 
 ```
-shared/lego_box/
-  PLAN.md                 # this file
-  README.md               # how to start: describe your setup, check, teleop, record
-  common.py               # loads the setup file, holds the shared settings above
-  check_setup.py          # port, calibration file, cameras open at 640×480/30, units
-  teleop.py               # drive the arm without recording (practice): VR or leader
-  record.py               # record one session: VR (record_so101.py) or leader (lerobot-record)
-  review.py               # grade episodes (so101_dataset_report), mark bad ones in the registry
-  push_dataset.py         # merge chosen sessions (excludes remapped), push to the Hub
-  cloud_setup.sh          # once per fresh cloud GPU VM
-  cloud_train.sh          # lerobot-train SmolVLA or ACT, push the checkpoint to the Hub
-  run_policy.py           # pull a checkpoint, run it on the arm, record the evaluation episodes
-
-setups/<setup>/setup.toml                # physical setup: robot, cameras, teleop (see setups/README.md)
-playground/<you>/lego_box_datasets.toml  # registry: your sessions + episodes marked bad
+tasks/lego_box.toml                  # instruction text, trial scores
+shared/so101/                        # check_setup, record, push_dataset, run_policy
+shared/cloud_train/                  # training
+setups/<setup>/setup.toml            # physical setup: robot, cameras, teleop (see setups/README.md)
+recordings/lego_box_*.toml           # per dataset: notes, bad episodes, version
+training_runs/, evaluations/         # per model: how it was trained, how it scored
 ```
 
 The **setup file** holds the setup name, robot port / id / calibration dir, teleop type (`vr`

@@ -1,6 +1,7 @@
 # Proposal: how we organize our robot-learning work
 
-**Status: proposal for Julian, Alejandro and Jon, 2026-12-25. Nothing is implemented yet.**
+**Status, 2026-12-26: steps 1, 2, 4 and 6 of the [migration](#migration-in-small-steps) and the small fixes
+are done.** Step 3 needs the arm, and step 5 needs data from a second arm.
 Background and sources: [workflow-research.md](workflow-research.md).
 
 ## The problem
@@ -94,7 +95,7 @@ Training run files keep today's format.
 2. **How do we merge recordings?** Suggestion: merge beforehand and push the result. It works with today's
    tools and we can look at it before paying for training. Merging inside the training job avoids
    extra copies on the Hub, but needs new code.
-3. **How do we evaluate?** Suggestion: keep the protocol in [PLAN.md](../../../shared/lego_box/PLAN.md)
+3. **How do we evaluate?** Suggestion: keep the protocol in [the Lego box plan](../../../tasks/lego_box.md)
    (20 trials; reached, grasped, lifted, in box) and type the scores by hand at first.
 4. **Which tracker?** Suggestion: stay on Trackio for now. None of the above depends on it.
 5. **Alejandro:** can your datasets go to the `lazy-learners-lair` org? Is `lego_box_20261211_120906` worth
@@ -103,18 +104,18 @@ Training run files keep today's format.
 
 ## Migration, in small steps
 
-Each step is its own PR, and today's commands keep working throughout.
+Today's commands keep working throughout.
 
-1. **Move the two run files** to `training_runs/` and update the docs. No code changes: `--run` accepts any path.
-2. **Write `recordings/` files** by hand for the datasets we have. Set `dataset.revision` in new training runs.
+1. ✅ **Move the two run files** to `training_runs/` and update the docs. No code changes: `--run` accepts any path.
+2. ✅ **Write `recordings/` files** by hand for the datasets we have. Set `dataset.revision` in new training runs.
 3. **Evaluate the current SmolVLA model** and write the first `evaluations/` file.
-4. **Automate the boring parts:** `record.py` creates the recording file; `push_dataset.py` fills in the
+4. ✅ **Automate the boring parts:** `record.py` creates the recording file; `push_dataset.py` fills in the
    version and writes the notes on the dataset's Hub page.
 5. **Make the first mix** once two arms have compatible data.
-6. **Separate Lego from generic code:** add `tasks/lego_box.toml` and move the scripts to `shared/so101/`,
-   leaving the old `shared/lego_box/` commands as shortcuts. This can wait until a second task.
+6. ✅ **Separate Lego from generic code:** add `tasks/lego_box.toml` and move the scripts to `shared/so101/`,
+   leaving the old `shared/lego_box/` commands as shortcuts. Done early, together with the other moves, to disrupt everyone only once.
 
-Small fixes along the way:
+Small fixes along the way, all done:
 
 - Describe the VR robot once; its port, id and calibration are in both `setup.toml` and `vr-teleop.toml`.
 - Report misspelled keys in `setup.toml`.

@@ -18,11 +18,11 @@ import logging
 from collections import deque
 
 import numpy as np
-from common import rest_offsets
 from lerobot.datasets.lerobot_dataset import LeRobotDataset
 from lerobot.scripts import lerobot_record
+from so101_common import rest_offsets
 
-logger = logging.getLogger("lego_box")
+logger = logging.getLogger("so101")
 
 IDLE_MOTION_THRESHOLD = 2.0  # degrees (gripper: 0–100 units) from the episode's first action
 IDLE_PREROLL_S = 0.3  # still frames kept before the first motion

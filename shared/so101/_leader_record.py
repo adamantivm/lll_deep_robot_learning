@@ -1,4 +1,4 @@
-"""Record lego_box episodes with a leader arm, using LeRobot's own record loop. Started by record.py,
+"""Record episodes with a leader arm, using LeRobot's own record loop. Started by record.py,
 not by hand.
 
 Before recording, the leader must be in the rest pose (it waits until it is), then the follower
@@ -17,18 +17,18 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from _recording import install_start_gate, phase, rest_offsets
-from common import FPS, TASK, Config, camera_configs, load_config
 from lerobot.configs.dataset import DatasetRecordConfig
 from lerobot.robots.so_follower import SO101Follower, SO101FollowerConfig
 from lerobot.scripts import lerobot_record
 from lerobot.teleoperators.so_leader import SO101Leader, SO101LeaderConfig
 from lerobot.utils.utils import init_logging
+from so101_common import FPS, Config, camera_configs, load_config, load_task
 from vr_teleop_kit.lerobot.so101_utils import presync_goal_positions, ramp_to_rest
 
-logger = logging.getLogger("lego_box")
+logger = logging.getLogger("so101")
 
 CONTROLS = """
-──────────── lego_box recording controls (leader arm) ────────────
+──────────── SO-101 recording controls (leader arm) ────────────
   Keyboard, in this terminal's session (macOS: allow the terminal under
   System Settings → Privacy & Security → Accessibility / Input Monitoring).
   READY      teleop is live, nothing is saved
@@ -90,6 +90,7 @@ def bring_follower_to_leader(cfg: Config) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--setup", required=True)
+    ap.add_argument("--task", required=True)
     ap.add_argument("--repo-id", required=True)
     ap.add_argument("--root", required=True)
     ap.add_argument("--num-episodes", type=int, required=True)
@@ -113,7 +114,7 @@ def main() -> None:
             dataset=DatasetRecordConfig(
                 repo_id=args.repo_id,
                 root=args.root,  # explicit: resume() refuses root=None
-                single_task=TASK,
+                single_task=load_task(args.task).instruction,
                 fps=FPS,
                 episode_time_s=args.episode_time_s,
                 reset_time_s=0,  # the READY gate gives unlimited time between episodes
