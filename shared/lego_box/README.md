@@ -54,8 +54,8 @@ passthrough).
 | | VR (`[teleop] type = "vr"`) | Leader arm (`type = "leader"`) |
 |---|---|---|
 | Start an episode | tap B | → |
-| Save | tap B: the arm **returns to rest by itself**, then it saves | bring the leader **back to rest by hand**, then → |
-| Discard | hold B (1 s): 3 s later the arm **returns to rest by itself** | ← (bring the leader back to rest by hand) |
+| Save | tap B: the arm **parks** (see below), then it saves | bring the leader **back to rest by hand**, then → |
+| Discard | hold B (1 s): 3 s later the arm **parks** | ← (bring the leader back to rest by hand) |
 | End the session | hold B in READY | Esc |
 
 After an episode ends, the recorder saves it (a few seconds, encoding the video): **wait for the
@@ -65,6 +65,18 @@ Leader arm: at startup the script waits until the leader is at rest, then moves 
 to it. On macOS, allow your terminal under Privacy & Security → Accessibility (and Input Monitoring),
 or the keys do nothing. Still frames at the start of an episode are trimmed (the last 0.3 s is kept),
 and an episode that starts or ends more than 10° from the rest pose gets a warning in the terminal.
+
+### VR helpers
+
+With VR, the recorder can move the arm by itself between the rest pose and a working pose: a smooth
+2 s move in a straight line in joint space. It is recorded like any other motion. Hold the grip
+through it and you keep driving from where it ends, without a jump.
+
+- **Park**: back to the rest pose. Always on: when you tap B to save (before saving), and 3 s after
+  a discard (not recorded, the episode is gone).
+- **Unpark** (`--unpark`, off by default): from the rest pose to the unpark pose (gripper pointing
+  down, above the table) at the start of each episode, so you don't have to unfold the wrist by
+  hand. The pose is `UNPARK_POSE` in [common.py](common.py).
 
 ## Fixed settings
 

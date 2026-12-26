@@ -39,6 +39,17 @@ REST_POSE = {
 REST_TOLERANCE = (
     10.0  # an episode start/end farther than this from REST_POSE (any joint) is flagged
 )
+# Optional VR "unpark" (record.py --unpark): when B starts an episode, the arm ramps from REST_POSE to
+# here (recorded), so teleop starts with the gripper pointing down instead of unfolding the wrist by
+# hand. Measured on julian_desk, centered and rounded. Gripper open, like rest.
+UNPARK_POSE = {
+    "shoulder_pan.pos": 0.0,
+    "shoulder_lift.pos": -72.0,
+    "elbow_flex.pos": 73.0,
+    "wrist_flex.pos": 81.0,
+    "wrist_roll.pos": 0.0,
+    "gripper.pos": 100.0,
+}
 # Default USB video format. Not part of the dataset (frames are stored decoded), so a camera can
 # override it in the personal config, e.g. a Logitech C270 whose MJPG stream is corrupt.
 DEFAULT_FOURCC = "MJPG"
