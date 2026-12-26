@@ -37,6 +37,7 @@ from common import (
     REST_POSE,
     SETUP_HELP,
     TASK,
+    UNPARK_POSE,
     Config,
     ConfigError,
     dataset_root,
@@ -50,11 +51,11 @@ VIA_ENV = {"stale_timeout_s": "LEGO_BOX_STALE_TIMEOUT_S"}
 ARM_JOINTS = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll")
 
 
-def vr_rest_pose(signs: list[float]) -> str:
-    """REST_POSE as the kit's SO101_REST_POSE: five radians in the IK model's frame."""
+def vr_pose(pose: dict[str, float], signs: list[float]) -> str:
+    """A follower pose (REST_POSE, UNPARK_POSE) as the kit expects it: five radians in the IK
+    model's frame."""
     return ",".join(
-        f"{math.radians(s * REST_POSE[f'{j}.pos']):.4f}"
-        for j, s in zip(ARM_JOINTS, signs, strict=True)
+        f"{math.radians(s * pose[f'{j}.pos']):.4f}" for j, s in zip(ARM_JOINTS, signs, strict=True)
     )
 
 
@@ -65,13 +66,16 @@ def record_vr(cfg: Config, args, repo_id: str, extra: list[str]) -> int:
     vr = tomllib.loads(cfg.vr_config.read_text())
     port = int(vr.get("relay", {}).get("port", 8443))
     signs = vr.get("robot", {}).get("joint_signs", "1,1,1,1,1")
+    sign_list = [float(s) for s in signs.split(",")]
     env = dict(
         os.environ,
         SO101_URDF=str(vr_teleop.URDF),
         HF_LEROBOT_CALIBRATION=str(cfg.calibration_dir),
         LEGO_BOX_CONFIG=str(cfg.path.resolve()),
-        SO101_REST_POSE=vr_rest_pose([float(s) for s in signs.split(",")]),
+        SO101_REST_POSE=vr_pose(REST_POSE, sign_list),
     )
+    if args.unpark:
+        env["LEGO_BOX_UNPARK_POSE"] = vr_pose(UNPARK_POSE, sign_list)
 
     flags = [
         "--port",
@@ -125,6 +129,7 @@ def record_vr(cfg: Config, args, repo_id: str, extra: list[str]) -> int:
             "HF_LEROBOT_CALIBRATION",
             "LEGO_BOX_CONFIG",
             "SO101_REST_POSE",
+            "LEGO_BOX_UNPARK_POSE",
             *VIA_ENV.values(),
         ):
             if k in env:
@@ -204,6 +209,12 @@ def main() -> int:
     ap.add_argument(
         "--display-data", action="store_true", help="live rerun view of cameras and joints"
     )
+    ap.add_argument(
+        "--unpark",
+        action="store_true",
+        help="VR only: when B starts an episode, the arm first moves from rest to the unpark pose "
+        "(gripper pointing down; recorded), then you teleop from there",
+    )
     ap.add_argument("--dry-run", action="store_true", help="print what would run and exit")
     argv = sys.argv[1:]
     split = argv.index("--") if "--" in argv else len(argv)
@@ -217,6 +228,8 @@ def main() -> int:
         sys.exit("--session may only use letters, digits and underscores")
     if extra and cfg.teleop != "vr":
         sys.exit("arguments after `--` are only for the VR recorder")
+    if args.unpark and cfg.teleop != "vr":
+        sys.exit("--unpark is only for VR teleop (with a leader arm, unfold it by hand)")
 
     repo_id = repo_id_for(cfg, args.session)
     root = dataset_root(repo_id)

@@ -6,14 +6,14 @@ Parts of the kit recorder are replaced before calling its main(), so the kit its
 - episode buttons: the kit's watcher connects to the wss:// relay without an SSL context, so with
   the relay's self-signed certificate it never connects and B/Y do nothing. It is replaced by one
   that accepts the certificate and needs only the B button of the hand driving the arm
-  (see CONTROLS);
-- return to rest: tapping B while recording first ramps the arm to the rest pose (the teleop's own
-  "go home" ramp, so it is recorded as normal actions), then saves the episode. Discarding returns
-  to rest too, DISCARD_REST_DELAY_S later. The rest pose comes from SO101_REST_POSE, set by
-  record.py from common.REST_POSE;
-- B is ignored while an episode is being saved (wait for READY);
-- IK joint limits widened to include the rest pose: the folded arm is outside the URDF limits, and
-  the IK would otherwise snap it inside them (a ~10° wrist flick) the moment teleop engages.
+  (see CONTROLS); B is ignored while an episode is being saved (wait for READY);
+- park and unpark, two smooth ramps of the arm to a pose (see "Ramps" below):
+  - park = to the rest pose (SO101_REST_POSE, from common.REST_POSE). Tapping B while recording
+    parks the arm, then saves the episode; a discard parks it DISCARD_PARK_DELAY_S later;
+  - unpark = to the unpark pose (LEGO_BOX_UNPARK_POSE, from common.UNPARK_POSE; only with
+    record.py --unpark). Each recorded episode starts with it, and teleop continues from there;
+- IK joint limits widened to include the rest and unpark poses: the folded arm is outside the URDF
+  limits, and the IK would otherwise snap it inside them (a ~10° wrist flick) when teleop engages.
 Idle-start trim, the rest check and skipping empty episodes come from _recording.py.
 Command-line arguments are the kit recorder's own.
 """
@@ -52,20 +52,20 @@ logger = logging.getLogger("lego_box")
 
 HOLD_S = 1.0  # B held at least this long is a "hold", shorter is a "tap"
 B_BUTTON_INDEX = record_so101.EPISODE_BUTTON_INDEX  # B on the right controller, Y on the left
-RAMP_START_TIMEOUT_S = 1.0  # no ramp by then (no fresh xr_frames): save without returning
-RAMP_SETTLE_S = 0.3  # keep recording this long at rest after the ramp ends
-DISCARD_REST_DELAY_S = 3.0  # after a discard, wait this long, then return to rest
-READY_WAIT_S = 30.0  # after a discard, give up returning to rest if READY doesn't come by then
-IK_REST_MARGIN_RAD = np.radians(2.0)  # IK limits reach this far past the rest pose
+RAMP_START_TIMEOUT_S = 1.0  # a ramp that hasn't started by then (no fresh xr_frames) is given up
+PARK_SETTLE_S = 0.3  # after parking, keep recording this long at rest before saving
+DISCARD_PARK_DELAY_S = 3.0  # after a discard, wait this long, then park
+READY_WAIT_S = 30.0  # after a discard, don't park if READY hasn't come by then
+IK_POSE_MARGIN_RAD = np.radians(2.0)  # IK limits reach this far past the rest and unpark poses
 
 CONTROLS = """
 ──────────── lego_box recording controls ────────────
   Only the B button of the controller driving the arm (Y if you drive with the left hand).
   READY      teleop is live, nothing is saved
-             tap B   → start recording
+             tap B   → start recording{unpark}
              hold B  → end the session (1 s)
-  RECORDING  tap B   → arm returns to rest (recorded), then the episode is SAVED
-             hold B  → DISCARD the episode (1 s); 3 s later the arm returns to rest
+  RECORDING  tap B   → the arm parks (back to rest, recorded), then the episode is SAVED
+             hold B  → DISCARD the episode (1 s); 3 s later the arm parks
   SAVING     B is ignored: wait for the READY banner
   Keyboard (terminal): → save · ← discard · Esc end the session (saves a recording episode)
   Rest pose: fully folded, wrist up, gripper open. Episodes start and end there.
@@ -73,6 +73,10 @@ CONTROLS = """
   The terminal shows READY / RECORDING / saving; the headset does not.
 ──────────────────────────────────────────────────────
 """
+UNPARK_CONTROLS = (
+    "; the arm first unparks (2 s, recorded:\n"
+    "                       gripper pointing down), hold the grip through it"
+)
 
 # --- cameras and teleop config ---------------------------------------------------------------
 
@@ -85,86 +89,98 @@ if stale_timeout:
         record_so101.SO101QuestTeleoperatorConfig, xr_frame_stale_timeout_s=float(stale_timeout)
     )
 
-# --- IK limits include the rest pose ----------------------------------------------------------
+# --- poses, and IK limits that include them ---------------------------------------------------
+# Joint angles of the 5 arm joints in the IK model's frame (radians), as record.py passes them.
 
 REST_Q = np.asarray(parse_rest_pose_env("SO101_REST_POSE", DEFAULT_Q_REST.tolist()), dtype=float)
+UNPARK_Q = (  # None: unpark is off
+    np.asarray(parse_rest_pose_env("LEGO_BOX_UNPARK_POSE", None), dtype=float)
+    if os.environ.get("LEGO_BOX_UNPARK_POSE")
+    else None
+)
 _orig_solver_init = SO101IKSolver.__init__
 
 
 def _solver_init(self, *args, **kwargs):
     _orig_solver_init(self, *args, **kwargs)
-    self.joint_limits[:, 0] = np.minimum(self.joint_limits[:, 0], REST_Q - IK_REST_MARGIN_RAD)
-    self.joint_limits[:, 1] = np.maximum(self.joint_limits[:, 1], REST_Q + IK_REST_MARGIN_RAD)
+    for q in (REST_Q, UNPARK_Q):
+        if q is not None:
+            self.joint_limits[:, 0] = np.minimum(self.joint_limits[:, 0], q - IK_POSE_MARGIN_RAD)
+            self.joint_limits[:, 1] = np.maximum(self.joint_limits[:, 1], q + IK_POSE_MARGIN_RAD)
 
 
 SO101IKSolver.__init__ = _solver_init
 
-# --- return to rest ---------------------------------------------------------------------------
-# The teleop's thumbstick click starts a "go home" ramp inside _update_arm(); it then owns qpos, so
-# the ramp is what get_action() returns and what gets recorded. A request from the button watcher
-# starts the same ramp on the next xr_frame.
+# --- ramps: park and unpark -------------------------------------------------------------------
+# The kit teleop has a "go home" ramp (thumbstick click): inside _update_arm() it moves qpos in a
+# straight line, in joint space, from where the arm is to a target pose. While it runs it owns
+# qpos, so the ramp is what get_action() returns and what gets recorded. If the grip is held when
+# it ends, the controller is re-anchored there, so teleop continues without a jump.
+# We reuse it with our own target: ramp["target"] is picked up on the next xr_frame.
 
-ramp = {"requested": False, "teleop": None}
+ramp = {"target": None, "teleop": None}  # target: joint angles to ramp to, None if no request
 _orig_update_arm = SO101QuestTeleoperator._update_arm
 
 
 def _update_arm(self, ctrl, yaw_now, gap_s):
     ramp["teleop"] = self
     arm = self._arm
-    if ramp["requested"] and ctrl is not None and not arm["ramp_active"]:
-        ramp["requested"] = False
+    if ramp["target"] is not None and ctrl is not None and not arm["ramp_active"]:
         arm["ramp_start_q"] = arm["qpos"][:ARM_DOFS].copy()
-        arm["ramp_target_q"] = np.asarray(self.config.rest_qpos, dtype=float)
+        arm["ramp_target_q"] = ramp["target"]
         arm["ramp_start_t"] = time.perf_counter()
         arm["ramp_active"] = True
+        ramp["target"] = None
     return _orig_update_arm(self, ctrl, yaw_now, gap_s)
 
 
 SO101QuestTeleoperator._update_arm = _update_arm
 
 
-async def _start_ramp(state: str):
-    """Ask for the rest ramp; the teleop running it, or None if it didn't start (no fresh
-    xr_frames, or the phase left `state`)."""
-    ramp["requested"] = True
-    deadline = time.monotonic() + RAMP_START_TIMEOUT_S
+async def _ramp_to(target: np.ndarray, state: str):
+    """Start a ramp to `target` (a ramp still running finishes first). Returns the teleop running
+    it, or None if it didn't start: no fresh xr_frames, or the phase left `state`."""
     teleop = ramp["teleop"]
+    while teleop and teleop._arm["ramp_active"] and phase["state"] == state:
+        await asyncio.sleep(0.02)
+    ramp["target"] = target
+    deadline = time.monotonic() + RAMP_START_TIMEOUT_S
     while not (teleop and teleop._arm["ramp_active"]):
         if time.monotonic() > deadline or phase["state"] != state:
-            ramp["requested"] = False
+            ramp["target"] = None
             return None
         await asyncio.sleep(0.02)
         teleop = ramp["teleop"]
     return teleop
 
 
-async def _return_then_save(events: dict) -> None:
-    """Ramp to rest, wait for it to end, then end the episode (it is saved)."""
-    teleop = await _start_ramp("recording")
+async def _park_then_save(events: dict) -> None:
+    """Park the arm, wait for it to arrive, then end the episode (it is saved)."""
+    teleop = await _ramp_to(REST_Q, "recording")
     if teleop is None:
-        logger.warning("return to rest did not start, saving the episode where it is")
+        logger.warning("parking did not start, saving the episode where it is")
         events["exit_early"] = True
         return
     while teleop._arm["ramp_active"] and phase["state"] == "recording":
         await asyncio.sleep(0.02)
-    await asyncio.sleep(RAMP_SETTLE_S)
+    await asyncio.sleep(PARK_SETTLE_S)
     if phase["state"] == "recording" and not events.get("rerecord_episode"):
-        logger.info("at rest → saving the episode")
+        logger.info("parked → saving the episode")
         events["exit_early"] = True
 
 
-async def _rest_after_discard() -> None:
-    """DISCARD_REST_DELAY_S after a discard, once READY, ramp to rest (not recorded)."""
-    await asyncio.sleep(DISCARD_REST_DELAY_S)
+async def _park_after_discard() -> None:
+    """DISCARD_PARK_DELAY_S after a discard, once READY, park the arm (not recorded)."""
+    await asyncio.sleep(DISCARD_PARK_DELAY_S)
     deadline = time.monotonic() + READY_WAIT_S
     while phase["state"] != "ready":
         if phase["state"] == "recording" or time.monotonic() > deadline:
             return  # a new episode already started, or the session is ending
         await asyncio.sleep(0.05)
-    if await _start_ramp("ready") is None:
-        logger.warning("return to rest did not start: click the thumbstick to park the arm")
+    if await _ramp_to(REST_Q, "ready") is None:
+        logger.warning("parking did not start: click the thumbstick to park the arm")
     else:
-        logger.info("returning to rest after the discard")
+        logger.info("parking after the discard")
 
 
 # --- episode buttons ------------------------------------------------------------------------
@@ -184,27 +200,27 @@ def _ssl_context(url: str):
     return ctx
 
 
-def _on_tap(events: dict, returning: dict) -> None:
+def _on_tap(events: dict, parking: dict) -> None:
     if phase["state"] == "busy":
         logger.info("B ignored: saving the last episode, wait for READY")
     elif phase["state"] == "ready":
         logger.info("B tap → start recording")
         events["exit_early"] = True
-    elif returning["task"] is None or returning["task"].done():
-        logger.info("B tap → returning to rest, then saving the episode")
-        returning["task"] = asyncio.get_running_loop().create_task(_return_then_save(events))
+    elif parking["task"] is None or parking["task"].done():
+        logger.info("B tap → parking, then saving the episode")
+        parking["task"] = asyncio.get_running_loop().create_task(_park_then_save(events))
     else:
-        logger.info("B tap ignored: already returning to rest")
+        logger.info("B tap ignored: already parking")
 
 
 def _on_hold(events: dict) -> None:
     if phase["state"] == "busy":
         logger.info("B ignored: saving the last episode, wait for READY")
     elif phase["state"] == "recording":
-        logger.info("B hold → discard the episode; back to rest in %.0f s", DISCARD_REST_DELAY_S)
+        logger.info("B hold → discard the episode; parking in %.0f s", DISCARD_PARK_DELAY_S)
         events["rerecord_episode"] = True
         events["exit_early"] = True
-        asyncio.get_running_loop().create_task(_rest_after_discard())
+        asyncio.get_running_loop().create_task(_park_after_discard())
     else:
         logger.info("B hold → end the session")
         events["stop_recording"] = True
@@ -221,7 +237,7 @@ def start_episode_buttons(ws_url: str, events: dict) -> None:
         hold_fired = False
         connected_once = False
         last_error = None
-        returning = {"task": None}
+        parking = {"task": None}
         while True:
             try:
                 async with websockets.connect(ws_url, ssl=ssl_ctx) as ws:
@@ -258,7 +274,7 @@ def start_episode_buttons(ws_url: str, events: dict) -> None:
                             _on_hold(events)
                         elif not down and pressed_at is not None:
                             if not hold_fired:
-                                _on_tap(events, returning)
+                                _on_tap(events, parking)
                             pressed_at = None
             except Exception as exc:  # noqa: BLE001  relay restarting or not up yet: retry, but say so once
                 if repr(exc) != last_error:
@@ -273,14 +289,37 @@ def start_episode_buttons(ws_url: str, events: dict) -> None:
 
 record_so101.start_vr_episode_buttons = start_episode_buttons
 
-# --- our controls banner, printed after the kit's (which describes its B/Y scheme) ----------
+# --- unpark at the start of each recorded episode ------------------------------------------
+# record() calls record_loop with a dataset only while recording an episode, so that call is the
+# episode start, however it was started (B or the keyboard). The kit's start gate wraps this later
+# and runs its READY phase without a dataset, so READY never unparks. If the episode ends before
+# the ramp was picked up (no fresh xr_frames), the request is dropped.
 
 lerobot_record = record_so101.lerobot_record
+_tracked_record_loop = lerobot_record.record_loop  # _recording.py's wrapper
+
+
+def _record_loop(*args, **kwargs):
+    unpark = UNPARK_Q is not None and kwargs.get("dataset") is not None
+    if unpark:
+        logger.info("episode start → unparking (recorded)")
+        ramp["target"] = UNPARK_Q
+    try:
+        return _tracked_record_loop(*args, **kwargs)
+    finally:
+        if unpark and ramp["target"] is UNPARK_Q:
+            ramp["target"] = None
+
+
+lerobot_record.record_loop = _record_loop
+
+# --- our controls banner, printed after the kit's (which describes its B/Y scheme) ----------
+
 _orig_record = lerobot_record.record
 
 
 def _record(cfg):
-    print(CONTROLS, flush=True)
+    print(CONTROLS.format(unpark=UNPARK_CONTROLS if UNPARK_Q is not None else ""), flush=True)
     phase["ready_hint"] = "tap B to record  ·  hold B to end the session"
     return _orig_record(cfg)
 
