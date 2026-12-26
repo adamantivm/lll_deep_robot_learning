@@ -1,10 +1,10 @@
 """Run a trained policy on your arm: one trial, from the rest pose and back.
 
-    python shared/lego_box/run_policy.py --setup julian_desk \\
+    python scripts/run_policy.py --setup julian_desk --task lego_box \\
         --policy lazy-learners-lair/smolvla_lego_box_julian_desk_01 --display-data
 
 Uses LeRobot's lerobot-rollout with the robot, calibration and cameras of your setup (built by the
-same code as recording, so the policy sees the same images it was trained on), the fixed task text,
+same code as recording, so the policy sees the same images it was trained on), the task's instruction,
 and the camera renaming the model was trained with (from its train_config.json). The arm must be
 in the rest pose: every training episode starts there. At the end (time up or Ctrl-C) the arm
 moves back to where it started.
@@ -19,17 +19,17 @@ import json
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shared" / "lib"))
 from common import (
     FPS,
     SETUP_HELP,
-    TASK,
+    TASK_HELP,
     USE_DEGREES,
     Config,
     ConfigError,
     camera_configs,
     load_config,
+    load_task,
     rest_offsets,
 )
 
@@ -80,6 +80,7 @@ def main() -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     ap.add_argument("--setup", required=True, help=SETUP_HELP)
+    ap.add_argument("--task", required=True, help=TASK_HELP)
     ap.add_argument("--policy", required=True, help="model: Hub repo id or local checkpoint folder")
     ap.add_argument("--duration", type=float, default=40, help="seconds per trial (default 40)")
     ap.add_argument(
@@ -96,6 +97,7 @@ def main() -> int:
 
     try:
         cfg = load_config(args.setup)
+        task = load_task(args.task)
         robot = follower_config(cfg, with_cameras=True)
     except ConfigError as e:
         sys.exit(str(e))
@@ -114,7 +116,7 @@ def main() -> int:
     rollout_cfg = RolloutConfig(
         robot=robot,
         policy=policy,
-        task=TASK,
+        task=task.instruction,
         fps=FPS,
         duration=args.duration,
         rename_map=rename_map,

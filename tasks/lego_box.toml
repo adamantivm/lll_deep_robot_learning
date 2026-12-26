@@ -1,0 +1,9 @@
+# The Lego box task. Plan and evaluation protocol: lego_box.md
+# The file name is the task name: scripts take it as --task, and dataset names start with it.
+
+# Recorded in every dataset and given to the policy. Changing it makes new datasets inconsistent
+# with the old ones.
+instruction = "Pick up the Lego block and put it in the box"
+
+# How far a trial got, from worst to best. Evaluations score every trial with one of these.
+trial_scores = ["failed", "reached", "grasped", "lifted", "in_box"]

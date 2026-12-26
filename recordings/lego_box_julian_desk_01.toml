@@ -1,0 +1,7 @@
+dataset = "lazy-learners-lair/lego_box_julian_desk_01"
+task = "lego_box"
+setup = "julian_desk"
+revision = "78b53f56a7988aa45a2d26f85f106d94c6351fac"  # commit id on the Hub, written by push_dataset.py
+notes = ""
+
+[bad_episodes]  # episode number = "why", e.g.  3 = "dropped the block"

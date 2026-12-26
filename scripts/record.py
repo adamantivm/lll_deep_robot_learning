@@ -1,9 +1,12 @@
-"""Record one session of Lego box demonstrations into a LeRobot dataset.
+"""Record one session of demonstrations of a task into a LeRobot dataset.
 
-    python shared/lego_box/record.py --setup <your setup> --session smoke --num-episodes 10
+    python scripts/record.py --setup <your setup> --task lego_box --session smoke \\
+        --num-episodes 10
 
-The dataset is <hub user>/lego_box_<setup>_<session>, kept locally in ~/.cache/huggingface/lerobot/
-(nothing is pushed). Add episodes to an existing session with --resume.
+The dataset is <hub user>/<task>_<setup>_<session>, kept locally in ~/.cache/huggingface/lerobot/
+(nothing is pushed). Add episodes to an existing session with --resume. The first time, it also
+creates recordings/<task>_<setup>_<session>.toml for your notes and the bad episodes: fill it in
+and commit it.
 
 Every episode starts and ends at the shared rest pose (common.REST_POSE): fully folded, wrist up,
 gripper open. The teleop comes from your setup's [teleop] type:
@@ -30,24 +33,28 @@ import time
 import tomllib
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+SHARED = Path(__file__).resolve().parents[1] / "shared"
+LIB = SHARED / "lib"
+sys.path.insert(0, str(LIB))
 from common import (
     FPS,
     REST_POSE,
     SETUP_HELP,
-    TASK,
+    TASK_HELP,
     UNPARK_POSE,
     Config,
     ConfigError,
+    Task,
     dataset_root,
     load_config,
+    load_task,
     repo_id_for,
 )
+from recording_file import create_recording, recording_path
 
 # vr-teleop.toml [teleop] keys the kit recorder understands, and how they reach it.
 RECORDER_FLAGS = {"hand": "--hand"}
-VIA_ENV = {"stale_timeout_s": "LEGO_BOX_STALE_TIMEOUT_S"}
+VIA_ENV = {"stale_timeout_s": "SO101_STALE_TIMEOUT_S"}
 ARM_JOINTS = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll")
 
 
@@ -59,8 +66,8 @@ def vr_pose(pose: dict[str, float], signs: list[float]) -> str:
     )
 
 
-def record_vr(cfg: Config, args, repo_id: str, extra: list[str]) -> int:
-    sys.path.insert(0, str(HERE.parent / "vr_teleop"))
+def record_vr(cfg: Config, task: Task, args, repo_id: str, extra: list[str]) -> int:
+    sys.path.insert(0, str(SHARED / "vr_teleop"))
     import vr_teleop  # relay, URDF and certificate helpers
 
     vr = tomllib.loads(cfg.vr_config.read_text())
@@ -71,11 +78,11 @@ def record_vr(cfg: Config, args, repo_id: str, extra: list[str]) -> int:
         os.environ,
         SO101_URDF=str(vr_teleop.URDF),
         HF_LEROBOT_CALIBRATION=str(cfg.calibration_dir),
-        LEGO_BOX_CONFIG=str(cfg.path.resolve()),
+        SO101_SETUP_CONFIG=str(cfg.path.resolve()),
         SO101_REST_POSE=vr_pose(REST_POSE, sign_list),
     )
     if args.unpark:
-        env["LEGO_BOX_UNPARK_POSE"] = vr_pose(UNPARK_POSE, sign_list)
+        env["SO101_UNPARK_POSE"] = vr_pose(UNPARK_POSE, sign_list)
 
     flags = [
         "--port",
@@ -87,7 +94,7 @@ def record_vr(cfg: Config, args, repo_id: str, extra: list[str]) -> int:
         "--repo-id",
         repo_id,
         "--task",
-        TASK,
+        task.instruction,
         "--fps",
         str(FPS),
         "--joint-signs",
@@ -122,14 +129,14 @@ def record_vr(cfg: Config, args, repo_id: str, extra: list[str]) -> int:
         "--ssl-certfile",
         str(vr_teleop.CERT),
     ]
-    record_cmd = [sys.executable, str(HERE / "_vr_record.py"), *flags, *extra]
+    record_cmd = [sys.executable, str(LIB / "_vr_record.py"), *flags, *extra]
     if args.dry_run:
         for k in (
             "SO101_URDF",
             "HF_LEROBOT_CALIBRATION",
-            "LEGO_BOX_CONFIG",
+            "SO101_SETUP_CONFIG",
             "SO101_REST_POSE",
-            "LEGO_BOX_UNPARK_POSE",
+            "SO101_UNPARK_POSE",
             *VIA_ENV.values(),
         ):
             if k in env:
@@ -157,12 +164,14 @@ def record_vr(cfg: Config, args, repo_id: str, extra: list[str]) -> int:
         vr_teleop.stop(relay)
 
 
-def record_leader(cfg: Config, args, repo_id: str, root: Path) -> int:
+def record_leader(cfg: Config, task: Task, args, repo_id: str, root: Path) -> int:
     cmd = [
         sys.executable,
-        str(HERE / "_leader_record.py"),
+        str(LIB / "_leader_record.py"),
         "--setup",
         str(cfg.path),
+        "--task",
+        task.name,
         "--repo-id",
         repo_id,
         "--root",
@@ -193,6 +202,7 @@ def main() -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     ap.add_argument("--setup", required=True, help=SETUP_HELP)
+    ap.add_argument("--task", required=True, help=TASK_HELP)
     ap.add_argument(
         "--session",
         required=True,
@@ -222,6 +232,7 @@ def main() -> int:
 
     try:
         cfg = load_config(args.setup)
+        task = load_task(args.task)
     except ConfigError as e:
         sys.exit(str(e))
     if not re.fullmatch(r"[A-Za-z0-9_]+", args.session):
@@ -231,7 +242,7 @@ def main() -> int:
     if args.unpark and cfg.teleop != "vr":
         sys.exit("--unpark is only for VR teleop (with a leader arm, unfold it by hand)")
 
-    repo_id = repo_id_for(cfg, args.session)
+    repo_id = repo_id_for(cfg, task.name, args.session)
     root = dataset_root(repo_id)
     if root.exists() and not args.resume:
         sys.exit(
@@ -243,8 +254,14 @@ def main() -> int:
         print(f"dataset: {repo_id} -> {root}")
 
     if cfg.teleop == "vr":
-        return record_vr(cfg, args, repo_id, extra)
-    return record_leader(cfg, args, repo_id, root)
+        code = record_vr(cfg, task, args, repo_id, extra)
+    else:
+        code = record_leader(cfg, task, args, repo_id, root)
+    if not args.dry_run and (root / "meta" / "info.json").is_file():
+        path = recording_path(repo_id)
+        create_recording(repo_id, task.name, cfg.setup)
+        print(f"\n>>> Write your notes and any bad episodes in {path}, then commit it.")
+    return code
 
 
 if __name__ == "__main__":

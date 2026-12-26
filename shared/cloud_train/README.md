@@ -18,25 +18,34 @@ Train any LeRobot policy on a cloud GPU from a run file. Design and reasoning: [
 
 ## Run
 
-1. Write a run file, e.g. `playground/<you>/train_runs/<name>.toml`
-   (example: [playground/julian/train_runs/act_lego_box_smoke2.toml](../../playground/julian/train_runs/act_lego_box_smoke2.toml)).
+1. Write a run file, `training_runs/<task>_<model>_<data>.toml`
+   (example: [training_runs/act_lego_box_smoke2.toml](../../training_runs/act_lego_box_smoke2.toml)).
    `[run]` = launcher settings (see `runfile.py`), `[train]` = `lerobot-train` options.
    `[train]` needs `dataset.repo_id` and either `policy.type` (train from scratch, e.g. `"act"`) or
    `policy.path` (fine-tune a pretrained model, e.g. `"lerobot/smolvla_base"`).
+   Also say exactly which data, copying from the dataset's file in [`recordings/`](../../recordings/):
+
+   ```toml
+   dataset.revision = "<revision>"          # this version of the dataset
+   dataset.exclude_episodes = [3, 11]       # its bad episodes, if any
+   ```
+
 2. Probe first (~5–10 min, a few cents): measures speed and estimates the full run's time and cost.
 
    ```bash
-   modal run shared/cloud_train/modal_train.py --run playground/<you>/train_runs/<name>.toml --probe
+   modal run shared/cloud_train/modal_train.py --run training_runs/<name>.toml --probe
    ```
 
 3. Train. With `--detach` the run keeps going if you close the terminal or your laptop disconnects
    (without it, closing the terminal stops the run):
 
    ```bash
-   modal run --detach shared/cloud_train/modal_train.py --run playground/<you>/train_runs/<name>.toml
+   modal run --detach shared/cloud_train/modal_train.py --run training_runs/<name>.toml
    ```
 
-The model ends up at `lazy-learners-lair/<name>` on the Hub (with `run.toml`).
+The model ends up at `lazy-learners-lair/<name>` on the Hub (with `run.toml`). Names are never reused:
+a run whose model already exists stops before training. Commit the run file, and don't edit it after
+training: copy it under a new name.
 Follow or stop runs at https://modal.com/apps (or `modal app list` / `modal app stop <app-id>`).
 
 ## Metrics (Trackio)

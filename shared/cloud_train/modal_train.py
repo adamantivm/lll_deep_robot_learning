@@ -1,6 +1,6 @@
 """Train a LeRobot policy on Modal from a run file (see DESIGN.md and README.md).
 
-    modal run --detach shared/cloud_train/modal_train.py --run playground/<you>/train_runs/<name>.toml
+    modal run --detach shared/cloud_train/modal_train.py --run training_runs/<name>.toml
     modal run shared/cloud_train/modal_train.py --run <file> --probe    # ~5 min: speed + cost estimate
 
 The model is pushed to the Hub (<hub_org>/<run name>, with run.toml next to it). Metrics go to
@@ -101,6 +101,8 @@ def train(
     trackio_project: str = "lerobot",
 ) -> dict:
     """Run lerobot-train in the container; returns timing for --probe."""
+    if not probe:
+        _refuse_existing_model(model_repo)
     stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%d_%H%M%S")
     output_dir = f"{CACHE}/outputs/{name}/{stamp}{'_probe' if probe else ''}"
     command = ["lerobot-train", f"--output_dir={output_dir}", *args]
@@ -164,6 +166,17 @@ def train(
     )
     print(f"Model: https://huggingface.co/{model_repo}", flush=True)
     return result
+
+
+def _refuse_existing_model(model_repo: str) -> None:
+    """Stop before training if the run name is taken, instead of overwriting that model."""
+    from huggingface_hub import HfApi
+
+    # config.json: a finished model. A repo without it is left over from a run that failed.
+    if HfApi().file_exists(model_repo, "config.json"):
+        raise RuntimeError(
+            f"https://huggingface.co/{model_repo} already exists: use another [run] name"
+        )
 
 
 def _start_live_dashboard(stack: contextlib.ExitStack, env: dict, project: str) -> str | None:

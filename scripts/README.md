@@ -1,12 +1,23 @@
-# Lego box
+# Scripts: the commands we run
 
-Teleoperate an SO-101, record demonstrations of picking a Lego block and putting it in a box, and
-train a policy (SmolVLA, with ACT as a baseline) on them. Why and how: [PLAN.md](PLAN.md).
-Work in progress: setup check and recording work; training runs with [`shared/cloud_train`](../cloud_train/README.md).
+| Command | What it does |
+|---|---|
+| `check_env.py` | Checks the computer: GPU, rendering, serial ports, cameras |
+| `check_setup.py` | Checks your arm's setup file, ports, calibration, cameras and Hub login |
+| `record.py` | Records demonstrations of a task |
+| `push_dataset.py` | Pushes a recorded dataset to the Hub |
+| `run_policy.py` | Runs a trained policy on the arm |
+
+Training starts from [`shared/cloud_train`](../shared/cloud_train/README.md). The code these commands
+share is in [`shared/lib/`](../shared/lib/).
+
+Check your setup, teleoperate an SO-101 to record demonstrations of a task, push the dataset to the
+Hugging Face Hub, and run a trained policy on the arm. Works for any task in [`tasks/`](../tasks/);
+the examples use `lego_box` ([plan](../tasks/lego_box.md)).
 
 ## Start
 
-1. Describe your physical setup (robot, cameras, teleop) in [`setups/`](../../setups/README.md),
+1. Describe your physical setup (robot, cameras, teleop) in [`setups/`](../setups/README.md),
    if it isn't there yet:
 
    ```bash
@@ -26,21 +37,32 @@ Work in progress: setup check and recording work; training runs with [`shared/cl
 3. Check everything. This never moves the arm:
 
    ```bash
-   python shared/lego_box/check_setup.py --setup <you>_desk
+   python scripts/check_setup.py --setup <you>_desk
    ```
 
    It checks the config, the robot (and leader) ports and calibration files, that both cameras give
-   640×480 at 30 fps, and the Hub login. Camera snapshots land in `outputs/lego_box/check/`: look
+   640×480 at 30 fps, and the Hub login. Camera snapshots land in `outputs/check_setup/`: look
    at them to make sure `top` and `wrist` are the right way round.
 
 ## Record
 
 ```bash
-python shared/lego_box/record.py --setup <you>_desk --session <name> --num-episodes 10 --display-data
+python scripts/record.py --setup <you>_desk --task lego_box --session <name> \
+    --num-episodes 10 --display-data
 ```
 
-One dataset per session, `<hub user>/lego_box_<setup>_<session>`, kept locally (`--resume` adds
+One dataset per session, `<hub user>/<task>_<setup>_<session>`, kept locally (`--resume` adds
 episodes, `--dry-run` shows what would run). Make sure the arm is clear and powered: it moves at startup.
+
+The first time, it also creates `recordings/<task>_<setup>_<session>.toml`. After looking at the
+episodes, write your notes and the bad ones there, and commit it:
+
+```toml
+notes = "Daylight, box on the left"
+
+[bad_episodes]
+3 = "dropped the block"
+```
 
 Every episode **starts and ends at the rest pose**: fully folded, wrist pointing up, gripper open.
 Open and close the gripper only to grasp. Each episode waits in READY (teleop live, nothing saved)
@@ -76,21 +98,28 @@ through it and you keep driving from where it ends, without a jump.
   a discard (not recorded, the episode is gone).
 - **Unpark** (`--unpark`, off by default): from the rest pose to the unpark pose (gripper pointing
   down, above the table) at the start of each episode, so you don't have to unfold the wrist by
-  hand. The pose is `UNPARK_POSE` in [common.py](common.py).
+  hand. The pose is `UNPARK_POSE` in [common.py](../shared/lib/common.py).
 
 ## Fixed settings
 
-Camera names (`top`, `wrist`), the rest pose, resolution, fps, joint units and the task text are the same for
-everyone and live in [common.py](common.py), so that all datasets can be merged. Don't change them
+Camera names (`top`, `wrist`), the rest pose, resolution, fps and joint units are the same for everyone
+and every task, and live in [common.py](../shared/lib/common.py), so that all datasets can be merged. Don't change them
 in your setup. Talk to the team first, because changing them makes old datasets incompatible.
+The instruction text is per task, in `tasks/<task>.toml`.
+
+## Add a task
+
+Copy `tasks/lego_box.toml` to `tasks/<task>.toml`, change the instruction and the trial scores, and
+use `--task <task>`. It's a new task when the instruction or what counts as success changes, not when
+you change the block's color, the desk or the arm.
 
 ## Inspect the dataset locally
 
-Each session is saved in `~/.cache/huggingface/lerobot/<hub user>/lego_box_<setup>_<session>`.
+Each session is saved in `~/.cache/huggingface/lerobot/<hub user>/<task>_<setup>_<session>`.
 Check how many episodes it has, then replay one episode (cameras and joint plots) in Rerun:
 
 ```bash
-python shared/lego_box/push_dataset.py --setup julian_desk --session main1 --dry-run
+python scripts/push_dataset.py --setup julian_desk --task lego_box --session main1 --dry-run
 lerobot-dataset-viz --repo-id lazy-learners-lair/lego_box_julian_desk_main1 --episode-index 0
 ```
 
@@ -100,22 +129,26 @@ Recording never pushes. When you are happy with a session, log in once (`hf auth
 token that can write to the org), then:
 
 ```bash
-python shared/lego_box/push_dataset.py --setup julian_desk --session main1
+python scripts/push_dataset.py --setup julian_desk --task lego_box --session main1
 ```
 
 It pushes to the same repo id, private unless you add `--public`. It uses LeRobot's own push, not
-`hf upload`, because LeRobot needs the version tag that its push adds to load the dataset back. 
+`hf upload`, because LeRobot needs the version tag that its push adds to load the dataset back.
+
+Your notes and bad episodes go on the dataset's page, and the pushed version is written to the file in
+`recordings/`: commit it. Don't edit the page on the Hub, because each push rewrites it.
+
 ## Run a trained policy on the arm
 
 Put the arm in the rest pose, clear the table except for the Lego block and the box, and keep a
 hand near Ctrl-C or the power switch. Then:
 
 ```bash
-python shared/lego_box/run_policy.py --setup julian_desk \
+python scripts/run_policy.py --setup julian_desk --task lego_box \
     --policy lazy-learners-lair/smolvla_lego_box_julian_desk_01 --display-data
 ```
 
 One run is one trial (40 s, `--duration` to change it). The script refuses to start if the arm
 is not at rest, and moves it back to where it started at the end or on Ctrl-C. It uses your
 setup's cameras and the camera renaming the model was trained with, so it works for any model
-trained on Lego box data. `--dry-run` checks everything without moving the arm.
+trained on data recorded with these scripts. `--dry-run` checks everything without moving the arm.

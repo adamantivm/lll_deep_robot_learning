@@ -7,7 +7,7 @@ instead of in each experiment.
 ```
 setups/
   setup.example.toml        # template
-  <setup>/                  # e.g. julian_desk; the name is also in dataset names (lego_box_<setup>_<session>)
+  <setup>/                  # e.g. julian_desk; the name is also in dataset names (<task>_<setup>_<session>)
     setup.toml              # robot port/id, calibration dir, teleop, cameras, Hub org, notes
     vr-teleop.toml          # only for VR teleop (see shared/vr_teleop)
     calibration/            # LeRobot calibration, in LeRobot's own layout:
@@ -36,7 +36,7 @@ lerobot-calibrate --teleop.type=so101_leader --teleop.port=<port> --teleop.id=<i
   --teleop.calibration_dir=$PWD/setups/<you>_desk/calibration/teleoperators/so_leader
 ```
 
-Check it with `python shared/lego_box/check_setup.py --setup <you>_desk`.
+Check it with `python scripts/check_setup.py --setup <you>_desk`.
 
 ## Rules
 

@@ -3,14 +3,9 @@
 # stale_timeout_s = 0.4  ->  --stale-timeout-s 0.4   (true -> bare flag, list -> repeated flag).
 # See all flags with:  python shared/vr_teleop/vr-teleop-kit/examples/teleop_so101.py --help
 
-[robot]
-# Prefer the stable by-id name: ls /dev/serial/by-id/
-port = "/dev/serial/by-id/usb-1a86_USB_Single_Serial_XXXXXXXXXX-if00"
-# Must match the id you used with lerobot-calibrate.
-id = "my_follower"
-# Folder holding robots/so_follower/<id>.json, relative to the repo root.
-# Leave out to use LeRobot's default (~/.cache/huggingface/lerobot/calibration).
-calibration_dir = "setups/<setup>/calibration"
+# The robot's port, id and calibration folder come from setup.toml, next to this file.
+
+# [robot]
 # joint_signs = "1,1,1,1,1"   # only if a joint moves the wrong way
 
 [relay]

@@ -86,7 +86,12 @@ def main() -> int:
     args, extra = ap.parse_args(argv[:split]), argv[split + 1:]  # after --: passed to the kit script
 
     cfg = tomllib.loads(args.config.read_text())
-    robot, relay = cfg.get("robot", {}), cfg.get("relay", {})
+    # The robot is described in the setup.toml next to the config; its own [robot] can override it.
+    setup = args.config.resolve().parent / "setup.toml"
+    robot = tomllib.loads(setup.read_text()).get("robot", {}) if setup.is_file() else {}
+    robot, relay = {**robot, **cfg.get("robot", {})}, cfg.get("relay", {})
+    if missing := [key for key in ("port", "id") if key not in robot]:
+        sys.exit(f"missing [robot] {', '.join(missing)}: set it in {setup}")
     if not SCRIPT.exists():
         sys.exit(f"vr-teleop-kit not found at {KIT}; run: git submodule update --init")
     ensure_urdf()

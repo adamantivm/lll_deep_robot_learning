@@ -1,8 +1,8 @@
-"""Run vr-teleop-kit's record_so101.py with lego_box's settings. Started by record.py, not by hand.
+"""Run vr-teleop-kit's record_so101.py with our settings. Started by record.py, not by hand.
 
 Parts of the kit recorder are replaced before calling its main(), so the kit itself stays unmodified:
-- cameras: common.camera_configs() for the config in LEGO_BOX_CONFIG (USB format, V4L2 backend);
-- teleop: xr_frame_stale_timeout_s from LEGO_BOX_STALE_TIMEOUT_S, if set;
+- cameras: common.camera_configs() for the config in SO101_SETUP_CONFIG (USB format, V4L2 backend);
+- teleop: xr_frame_stale_timeout_s from SO101_STALE_TIMEOUT_S, if set;
 - episode buttons: the kit's watcher connects to the wss:// relay without an SSL context, so with
   the relay's self-signed certificate it never connects and B/Y do nothing. It is replaced by one
   that accepts the certificate and needs only the B button of the hand driving the arm
@@ -10,7 +10,7 @@ Parts of the kit recorder are replaced before calling its main(), so the kit its
 - park and unpark, two smooth ramps of the arm to a pose (see "Ramps" below):
   - park = to the rest pose (SO101_REST_POSE, from common.REST_POSE). Tapping B while recording
     parks the arm, then saves the episode; a discard parks it DISCARD_PARK_DELAY_S later;
-  - unpark = to the unpark pose (LEGO_BOX_UNPARK_POSE, from common.UNPARK_POSE; only with
+  - unpark = to the unpark pose (SO101_UNPARK_POSE, from common.UNPARK_POSE; only with
     record.py --unpark). Each recorded episode starts with it, and teleop continues from there;
 - IK joint limits widened to include the rest and unpark poses: the folded arm is outside the URDF
   limits, and the IK would otherwise snap it inside them (a ~10° wrist flick) when teleop engages.
@@ -48,7 +48,7 @@ from vr_teleop_kit.ik.so101_model import DEFAULT_Q_REST
 from vr_teleop_kit.lerobot.so101_quest_teleop import ARM_DOFS, SO101QuestTeleoperator
 from vr_teleop_kit.lerobot.so101_utils import parse_rest_pose_env
 
-logger = logging.getLogger("lego_box")
+logger = logging.getLogger("so101")
 
 HOLD_S = 1.0  # B held at least this long is a "hold", shorter is a "tap"
 B_BUTTON_INDEX = record_so101.EPISODE_BUTTON_INDEX  # B on the right controller, Y on the left
@@ -59,7 +59,7 @@ READY_WAIT_S = 30.0  # after a discard, don't park if READY hasn't come by then
 IK_POSE_MARGIN_RAD = np.radians(2.0)  # IK limits reach this far past the rest and unpark poses
 
 CONTROLS = """
-──────────── lego_box recording controls ────────────
+──────────── SO-101 recording controls ────────────
   Only the B button of the controller driving the arm (Y if you drive with the left hand).
   READY      teleop is live, nothing is saved
              tap B   → start recording{unpark}
@@ -80,10 +80,10 @@ UNPARK_CONTROLS = (
 
 # --- cameras and teleop config ---------------------------------------------------------------
 
-cameras = camera_configs(load_config(os.environ["LEGO_BOX_CONFIG"]))
+cameras = camera_configs(load_config(os.environ["SO101_SETUP_CONFIG"]))
 record_so101.build_camera_configs = lambda *args, **kwargs: cameras
 
-stale_timeout = os.environ.get("LEGO_BOX_STALE_TIMEOUT_S")
+stale_timeout = os.environ.get("SO101_STALE_TIMEOUT_S")
 if stale_timeout:
     record_so101.SO101QuestTeleoperatorConfig = functools.partial(
         record_so101.SO101QuestTeleoperatorConfig, xr_frame_stale_timeout_s=float(stale_timeout)
@@ -94,8 +94,8 @@ if stale_timeout:
 
 REST_Q = np.asarray(parse_rest_pose_env("SO101_REST_POSE", DEFAULT_Q_REST.tolist()), dtype=float)
 UNPARK_Q = (  # None: unpark is off
-    np.asarray(parse_rest_pose_env("LEGO_BOX_UNPARK_POSE", None), dtype=float)
-    if os.environ.get("LEGO_BOX_UNPARK_POSE")
+    np.asarray(parse_rest_pose_env("SO101_UNPARK_POSE", None), dtype=float)
+    if os.environ.get("SO101_UNPARK_POSE")
     else None
 )
 _orig_solver_init = SO101IKSolver.__init__
@@ -282,9 +282,7 @@ def start_episode_buttons(ws_url: str, events: dict) -> None:
                     last_error = repr(exc)
                 await asyncio.sleep(1.0)
 
-    threading.Thread(
-        target=lambda: asyncio.run(watch()), name="lego-box-buttons", daemon=True
-    ).start()
+    threading.Thread(target=lambda: asyncio.run(watch()), name="so101-buttons", daemon=True).start()
 
 
 record_so101.start_vr_episode_buttons = start_episode_buttons

@@ -1,4 +1,4 @@
-"""Shared settings and personal-config loading for the Lego box experiment (see PLAN.md)."""
+"""What every SO-101 script shares: fixed settings, and loading setups (setups/) and tasks (tasks/)."""
 
 from __future__ import annotations
 
@@ -14,16 +14,16 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SETUPS = REPO_ROOT / "setups"
-OUTPUTS = REPO_ROOT / "outputs" / "lego_box"
+TASKS = REPO_ROOT / "tasks"
+OUTPUTS = REPO_ROOT / "outputs"
 # On macOS there is no /dev/v4l/by-id: cameras are named by their AVFoundation unique ID instead.
 MAC = sys.platform == "darwin"
 
-# Fixed for everyone, so that every dataset can be merged with every other one.
+# Fixed for everyone and every task, so that every dataset can be merged with every other one.
 # Changing any of these makes new datasets incompatible with the old ones.
 FPS = 30
 WIDTH, HEIGHT = 640, 480
 CAMERA_NAMES = ("top", "wrist")
-TASK = "Pick up the Lego block and put it in the box"
 USE_DEGREES = True  # LeRobot 0.7 default; pinned so it can never silently change
 # Rest pose, agreed by the team: fully folded, wrist pointing up, gripper open. Every episode starts
 # and ends here. Follower degrees (USE_DEGREES); gripper 0 = closed, 100 = open. The folded joints sit
@@ -89,6 +89,51 @@ class Config:
         )
 
 
+# Every key a setup.toml may have, to catch misspelled ones.
+SETUP_KEYS = {
+    "setup": {"name", "notes"},
+    "robot": {"port", "id", "calibration_dir"},
+    "teleop": {"type", "vr_config", "leader_port", "leader_id", "leader_calibration_dir"},
+    "cameras": set(CAMERA_NAMES),
+    "hub": {"user"},
+}
+
+
+def unknown_setup_keys(raw: dict) -> list[str]:
+    """Sections and keys of a parsed setup.toml that no script reads, e.g. ["[robot] prot"]."""
+    unknown = []
+    for section, values in raw.items():
+        if section not in SETUP_KEYS:
+            unknown.append(f"[{section}]" if isinstance(values, dict) else section)
+        elif isinstance(values, dict):
+            unknown += [f"[{section}] {key}" for key in values if key not in SETUP_KEYS[section]]
+    return unknown
+
+
+@dataclass
+class Task:
+    name: str  # the file name; dataset names start with it
+    instruction: str
+    trial_scores: list[str]
+
+
+def load_task(name: str) -> Task:
+    """tasks/<name>.toml, e.g. load_task("lego_box")."""
+    path = TASKS / f"{name}.toml"
+    if not re.fullmatch(r"[A-Za-z0-9_]+", name) or not path.is_file():
+        known = ", ".join(sorted(p.stem for p in TASKS.glob("*.toml"))) or "none"
+        raise ConfigError(f"no task {name!r} in {TASKS} (tasks: {known})")
+    try:
+        raw = tomllib.loads(path.read_text())
+    except tomllib.TOMLDecodeError as e:
+        raise ConfigError(f"{path}: {e}") from e
+    if unknown := set(raw) - {"instruction", "trial_scores"}:
+        raise ConfigError(f"{path}: unknown keys {sorted(unknown)}")
+    if not raw.get("instruction"):
+        raise ConfigError(f"{path}: missing instruction")
+    return Task(name, raw["instruction"], raw.get("trial_scores", []))
+
+
 def _repo_path(value: str | None) -> Path | None:
     if not value:
         return None
@@ -110,6 +155,12 @@ def load_config(setup: str | Path) -> Config:
         raw = tomllib.loads(path.read_text())
     except tomllib.TOMLDecodeError as e:
         raise ConfigError(f"{path}: {e}") from e
+    # A warning, not an error: an extra key doesn't change what the scripts do.
+    unknown = [key for key in unknown_setup_keys(raw) if not key.startswith("[cameras]")]
+    if unknown:
+        print(
+            f"warning: {path}: unknown {', '.join(unknown)} (misspelled?); ignored", file=sys.stderr
+        )
 
     def need(section: str, key: str) -> str:
         value = raw.get(section, {}).get(key)
@@ -249,9 +300,9 @@ def rest_offsets(pose: dict[str, float]) -> list[str]:
     ]
 
 
-def repo_id_for(cfg: Config, session: str) -> str:
-    """Hub repo id of one recording session: <hub user>/lego_box_<setup>_<session>."""
-    return f"{cfg.hf_user}/lego_box_{cfg.setup}_{session}"
+def repo_id_for(cfg: Config, task: str, session: str) -> str:
+    """Hub repo id of one recording session: <hub user>/<task>_<setup>_<session>."""
+    return f"{cfg.hf_user}/{task}_{cfg.setup}_{session}"
 
 
 def dataset_root(repo_id: str) -> Path:
@@ -261,6 +312,7 @@ def dataset_root(repo_id: str) -> Path:
 
 
 SETUP_HELP = "your setup: a folder name in setups/ (e.g. julian_desk), or a path to its setup.toml"
+TASK_HELP = "the task: a file name in tasks/, without .toml (e.g. lego_box)"
 
 
 def config_arg_parser(description: str) -> argparse.ArgumentParser:

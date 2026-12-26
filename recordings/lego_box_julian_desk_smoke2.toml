@@ -1,0 +1,7 @@
+dataset = "lazy-learners-lair/lego_box_julian_desk_smoke2"
+task = "lego_box"
+setup = "julian_desk"
+revision = "a5c7fcc62fa7a2ce42940c8b3afe7d205527b49c"  # commit id on the Hub, written by push_dataset.py
+notes = "Smoke test, only used to check cloud training."
+
+[bad_episodes]  # episode number = "why", e.g.  3 = "dropped the block"
