@@ -1,9 +1,9 @@
 """Check a setup (setups/<name>/setup.toml) before recording: config, ports, calibration, cameras, Hub login.
 
 Never talks to the motors, so it is safe to run at any time:
-    python shared/so101/check_setup.py --setup <your setup>
+    python scripts/check_setup.py --setup <your setup>
 
-Camera snapshots are saved to outputs/so101/check/ so you can see what each camera sees.
+Camera snapshots are saved to outputs/check_setup/ so you can see what each camera sees.
 """
 
 from __future__ import annotations
@@ -13,8 +13,8 @@ import time
 from importlib.metadata import version
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from so101_common import (
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shared" / "lib"))
+from common import (
     FPS,
     HEIGHT,
     MAC,
@@ -131,11 +131,11 @@ def check_camera(cfg, name: str, seconds: float = 3.0) -> None:
         if cam.is_connected:
             cam.disconnect()
 
-    OUTPUTS.joinpath("check").mkdir(parents=True, exist_ok=True)
-    snapshot = OUTPUTS / "check" / f"{name}.jpg"
+    OUTPUTS.joinpath("check_setup").mkdir(parents=True, exist_ok=True)
+    snapshot = OUTPUTS / "check_setup" / f"{name}.jpg"
     cv2.imwrite(str(snapshot), cv2.cvtColor(frame, cv2.COLOR_RGB2BGR))
     h, w = frame.shape[:2]
-    detail = f"{w}x{h} {fmt}, measured {fps:.1f} fps, snapshot {snapshot.relative_to(OUTPUTS.parents[1])}"
+    detail = f"{w}x{h} {fmt}, measured {fps:.1f} fps, snapshot {snapshot.relative_to(REPO_ROOT)}"
     if (w, h) != (WIDTH, HEIGHT):
         report("FAIL", f"camera {name}", detail + f" (need {WIDTH}x{HEIGHT})")
     elif fps < FPS - 1:

@@ -17,12 +17,12 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from _recording import install_start_gate, phase, rest_offsets
+from common import FPS, Config, camera_configs, load_config, load_task
 from lerobot.configs.dataset import DatasetRecordConfig
 from lerobot.robots.so_follower import SO101Follower, SO101FollowerConfig
 from lerobot.scripts import lerobot_record
 from lerobot.teleoperators.so_leader import SO101Leader, SO101LeaderConfig
 from lerobot.utils.utils import init_logging
-from so101_common import FPS, Config, camera_configs, load_config, load_task
 from vr_teleop_kit.lerobot.so101_utils import presync_goal_positions, ramp_to_rest
 
 logger = logging.getLogger("so101")

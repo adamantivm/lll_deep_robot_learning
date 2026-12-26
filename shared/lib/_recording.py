@@ -18,9 +18,9 @@ import logging
 from collections import deque
 
 import numpy as np
+from common import rest_offsets
 from lerobot.datasets.lerobot_dataset import LeRobotDataset
 from lerobot.scripts import lerobot_record
-from so101_common import rest_offsets
 
 logger = logging.getLogger("so101")
 

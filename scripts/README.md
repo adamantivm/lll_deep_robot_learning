@@ -1,12 +1,23 @@
-# SO-101: record, push, run
+# Scripts: the commands we run
+
+| Command | What it does |
+|---|---|
+| `check_env.py` | Checks the computer: GPU, rendering, serial ports, cameras |
+| `check_setup.py` | Checks your arm's setup file, ports, calibration, cameras and Hub login |
+| `record.py` | Records demonstrations of a task |
+| `push_dataset.py` | Pushes a recorded dataset to the Hub |
+| `run_policy.py` | Runs a trained policy on the arm |
+
+Training starts from [`shared/cloud_train`](../shared/cloud_train/README.md). The code these commands
+share is in [`shared/lib/`](../shared/lib/).
 
 Check your setup, teleoperate an SO-101 to record demonstrations of a task, push the dataset to the
-Hugging Face Hub, and run a trained policy on the arm. Works for any task in [`tasks/`](../../tasks/);
-the examples use `lego_box` ([plan](../../tasks/lego_box.md)). Training: [`shared/cloud_train`](../cloud_train/README.md).
+Hugging Face Hub, and run a trained policy on the arm. Works for any task in [`tasks/`](../tasks/);
+the examples use `lego_box` ([plan](../tasks/lego_box.md)).
 
 ## Start
 
-1. Describe your physical setup (robot, cameras, teleop) in [`setups/`](../../setups/README.md),
+1. Describe your physical setup (robot, cameras, teleop) in [`setups/`](../setups/README.md),
    if it isn't there yet:
 
    ```bash
@@ -26,17 +37,17 @@ the examples use `lego_box` ([plan](../../tasks/lego_box.md)). Training: [`share
 3. Check everything. This never moves the arm:
 
    ```bash
-   python shared/so101/check_setup.py --setup <you>_desk
+   python scripts/check_setup.py --setup <you>_desk
    ```
 
    It checks the config, the robot (and leader) ports and calibration files, that both cameras give
-   640×480 at 30 fps, and the Hub login. Camera snapshots land in `outputs/so101/check/`: look
+   640×480 at 30 fps, and the Hub login. Camera snapshots land in `outputs/check_setup/`: look
    at them to make sure `top` and `wrist` are the right way round.
 
 ## Record
 
 ```bash
-python shared/so101/record.py --setup <you>_desk --task lego_box --session <name> \
+python scripts/record.py --setup <you>_desk --task lego_box --session <name> \
     --num-episodes 10 --display-data
 ```
 
@@ -87,12 +98,12 @@ through it and you keep driving from where it ends, without a jump.
   a discard (not recorded, the episode is gone).
 - **Unpark** (`--unpark`, off by default): from the rest pose to the unpark pose (gripper pointing
   down, above the table) at the start of each episode, so you don't have to unfold the wrist by
-  hand. The pose is `UNPARK_POSE` in [so101_common.py](so101_common.py).
+  hand. The pose is `UNPARK_POSE` in [common.py](../shared/lib/common.py).
 
 ## Fixed settings
 
 Camera names (`top`, `wrist`), the rest pose, resolution, fps and joint units are the same for everyone
-and every task, and live in [so101_common.py](so101_common.py), so that all datasets can be merged. Don't change them
+and every task, and live in [common.py](../shared/lib/common.py), so that all datasets can be merged. Don't change them
 in your setup. Talk to the team first, because changing them makes old datasets incompatible.
 The instruction text is per task, in `tasks/<task>.toml`.
 
@@ -108,7 +119,7 @@ Each session is saved in `~/.cache/huggingface/lerobot/<hub user>/<task>_<setup>
 Check how many episodes it has, then replay one episode (cameras and joint plots) in Rerun:
 
 ```bash
-python shared/so101/push_dataset.py --setup julian_desk --task lego_box --session main1 --dry-run
+python scripts/push_dataset.py --setup julian_desk --task lego_box --session main1 --dry-run
 lerobot-dataset-viz --repo-id lazy-learners-lair/lego_box_julian_desk_main1 --episode-index 0
 ```
 
@@ -118,7 +129,7 @@ Recording never pushes. When you are happy with a session, log in once (`hf auth
 token that can write to the org), then:
 
 ```bash
-python shared/so101/push_dataset.py --setup julian_desk --task lego_box --session main1
+python scripts/push_dataset.py --setup julian_desk --task lego_box --session main1
 ```
 
 It pushes to the same repo id, private unless you add `--public`. It uses LeRobot's own push, not
@@ -133,7 +144,7 @@ Put the arm in the rest pose, clear the table except for the Lego block and the 
 hand near Ctrl-C or the power switch. Then:
 
 ```bash
-python shared/so101/run_policy.py --setup julian_desk --task lego_box \
+python scripts/run_policy.py --setup julian_desk --task lego_box \
     --policy lazy-learners-lair/smolvla_lego_box_julian_desk_01 --display-data
 ```
 

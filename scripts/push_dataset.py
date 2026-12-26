@@ -1,6 +1,6 @@
 """Push one recorded session to the Hugging Face Hub (private by default).
 
-    python shared/so101/push_dataset.py --setup julian_desk --task lego_box --session main1
+    python scripts/push_dataset.py --setup julian_desk --task lego_box --session main1
 
 Pushes the local dataset that record.py wrote, to the same repo id (<hub user>/<task>_<setup>_<session>).
 The notes and bad episodes in recordings/<task>_<setup>_<session>.toml go on the dataset's page, and
@@ -15,9 +15,8 @@ import argparse
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from recording_file import create_recording, load_recording, recording_path, set_revision
-from so101_common import (
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shared" / "lib"))
+from common import (
     SETUP_HELP,
     TASK_HELP,
     ConfigError,
@@ -26,6 +25,7 @@ from so101_common import (
     load_task,
     repo_id_for,
 )
+from recording_file import create_recording, load_recording, recording_path, set_revision
 
 
 def main() -> int:

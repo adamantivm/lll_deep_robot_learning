@@ -12,7 +12,7 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-from so101_common import REPO_ROOT, ConfigError
+from common import REPO_ROOT, ConfigError
 
 RECORDINGS = REPO_ROOT / "recordings"
 KEYS = {"dataset", "task", "setup", "revision", "notes", "bad_episodes"}

@@ -15,7 +15,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SETUPS = REPO_ROOT / "setups"
 TASKS = REPO_ROOT / "tasks"
-OUTPUTS = REPO_ROOT / "outputs" / "so101"
+OUTPUTS = REPO_ROOT / "outputs"
 # On macOS there is no /dev/v4l/by-id: cameras are named by their AVFoundation unique ID instead.
 MAC = sys.platform == "darwin"
 

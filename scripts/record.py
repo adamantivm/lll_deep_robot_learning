@@ -1,6 +1,6 @@
 """Record one session of demonstrations of a task into a LeRobot dataset.
 
-    python shared/so101/record.py --setup <your setup> --task lego_box --session smoke \\
+    python scripts/record.py --setup <your setup> --task lego_box --session smoke \\
         --num-episodes 10
 
 The dataset is <hub user>/<task>_<setup>_<session>, kept locally in ~/.cache/huggingface/lerobot/
@@ -8,7 +8,7 @@ The dataset is <hub user>/<task>_<setup>_<session>, kept locally in ~/.cache/hug
 creates recordings/<task>_<setup>_<session>.toml for your notes and the bad episodes: fill it in
 and commit it.
 
-Every episode starts and ends at the shared rest pose (so101_common.REST_POSE): fully folded, wrist up,
+Every episode starts and ends at the shared rest pose (common.REST_POSE): fully folded, wrist up,
 gripper open. The teleop comes from your setup's [teleop] type:
 - "vr": starts the vr-teleop relay and the vr-teleop-kit recorder (_vr_record.py). Episodes are
   controlled with B on the driving controller; saving first returns the arm to rest automatically.
@@ -33,10 +33,10 @@ import time
 import tomllib
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-from recording_file import create_recording, recording_path
-from so101_common import (
+SHARED = Path(__file__).resolve().parents[1] / "shared"
+LIB = SHARED / "lib"
+sys.path.insert(0, str(LIB))
+from common import (
     FPS,
     REST_POSE,
     SETUP_HELP,
@@ -50,6 +50,7 @@ from so101_common import (
     load_task,
     repo_id_for,
 )
+from recording_file import create_recording, recording_path
 
 # vr-teleop.toml [teleop] keys the kit recorder understands, and how they reach it.
 RECORDER_FLAGS = {"hand": "--hand"}
@@ -66,7 +67,7 @@ def vr_pose(pose: dict[str, float], signs: list[float]) -> str:
 
 
 def record_vr(cfg: Config, task: Task, args, repo_id: str, extra: list[str]) -> int:
-    sys.path.insert(0, str(HERE.parent / "vr_teleop"))
+    sys.path.insert(0, str(SHARED / "vr_teleop"))
     import vr_teleop  # relay, URDF and certificate helpers
 
     vr = tomllib.loads(cfg.vr_config.read_text())
@@ -128,7 +129,7 @@ def record_vr(cfg: Config, task: Task, args, repo_id: str, extra: list[str]) -> 
         "--ssl-certfile",
         str(vr_teleop.CERT),
     ]
-    record_cmd = [sys.executable, str(HERE / "_vr_record.py"), *flags, *extra]
+    record_cmd = [sys.executable, str(LIB / "_vr_record.py"), *flags, *extra]
     if args.dry_run:
         for k in (
             "SO101_URDF",
@@ -166,7 +167,7 @@ def record_vr(cfg: Config, task: Task, args, repo_id: str, extra: list[str]) -> 
 def record_leader(cfg: Config, task: Task, args, repo_id: str, root: Path) -> int:
     cmd = [
         sys.executable,
-        str(HERE / "_leader_record.py"),
+        str(LIB / "_leader_record.py"),
         "--setup",
         str(cfg.path),
         "--task",

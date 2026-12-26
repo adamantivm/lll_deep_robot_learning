@@ -53,9 +53,9 @@ tasks/           one file per task: instruction text, how a trial is scored
 recordings/      one file per dataset: notes, bad episodes, version on the Hub
 training_runs/   one file per training run: data, model, settings
 playground/<you> personal scratch space: commit freely, no review
-shared/          code that graduated from playground and that several of us use (via PR)
+shared/          code that several of us use, changed via PR: cloud training, VR teleop, helpers
 notes/           learning notes, links, experiment write-ups
-scripts/         repo-level utilities (check_env.py)
+scripts/         the commands we run: check, record, push, run a policy (see scripts/README.md)
 outputs/, data/  git-ignored: datasets, checkpoints, videos (share them via the HF Hub)
 ```
 

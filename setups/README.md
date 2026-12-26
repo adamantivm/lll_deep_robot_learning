@@ -36,7 +36,7 @@ lerobot-calibrate --teleop.type=so101_leader --teleop.port=<port> --teleop.id=<i
   --teleop.calibration_dir=$PWD/setups/<you>_desk/calibration/teleoperators/so_leader
 ```
 
-Check it with `python shared/so101/check_setup.py --setup <you>_desk`.
+Check it with `python scripts/check_setup.py --setup <you>_desk`.
 
 ## Rules
 

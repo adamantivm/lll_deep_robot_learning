@@ -1,6 +1,6 @@
 """Run a trained policy on your arm: one trial, from the rest pose and back.
 
-    python shared/so101/run_policy.py --setup julian_desk --task lego_box \\
+    python scripts/run_policy.py --setup julian_desk --task lego_box \\
         --policy lazy-learners-lair/smolvla_lego_box_julian_desk_01 --display-data
 
 Uses LeRobot's lerobot-rollout with the robot, calibration and cameras of your setup (built by the
@@ -19,9 +19,8 @@ import json
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-from so101_common import (
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shared" / "lib"))
+from common import (
     FPS,
     SETUP_HELP,
     TASK_HELP,

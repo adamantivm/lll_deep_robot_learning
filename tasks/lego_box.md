@@ -1,7 +1,7 @@
 # Lego box: learned pick-and-place on the SO-101
 
 **Status:** recording, cloud training and running a policy work. Next: the evaluation protocol (step 5).
-This is the original plan; how to use the scripts is in [`shared/so101`](../shared/so101/README.md).
+This is the original plan; how to use the scripts is in [`scripts/`](../scripts/README.md).
 
 ## Goal
 
@@ -12,7 +12,7 @@ box**:
 - the **same policy running on a second arm** with a slightly different setup: same robot, wrist
   and overhead cameras, but a different table and overhead camera position.
 
-The tooling lives in `shared/so101/`, so anyone can record and train with only a personal
+The tooling lives in `scripts/`, so anyone can record and train with only a personal
 config file.
 
 ## Approach in one paragraph
@@ -63,7 +63,7 @@ arm absorb its calibration anyway.
 
 ```
 tasks/lego_box.toml                  # instruction text, trial scores
-shared/so101/                        # check_setup, record, push_dataset, run_policy
+scripts/                        # check_setup, record, push_dataset, run_policy
 shared/cloud_train/                  # training
 setups/<setup>/setup.toml            # physical setup: robot, cameras, teleop (see setups/README.md)
 recordings/lego_box_*.toml           # per dataset: notes, bad episodes, version

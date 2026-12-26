@@ -1,16 +1,16 @@
 """Run vr-teleop-kit's record_so101.py with our settings. Started by record.py, not by hand.
 
 Parts of the kit recorder are replaced before calling its main(), so the kit itself stays unmodified:
-- cameras: so101_common.camera_configs() for the config in SO101_SETUP_CONFIG (USB format, V4L2 backend);
+- cameras: common.camera_configs() for the config in SO101_SETUP_CONFIG (USB format, V4L2 backend);
 - teleop: xr_frame_stale_timeout_s from SO101_STALE_TIMEOUT_S, if set;
 - episode buttons: the kit's watcher connects to the wss:// relay without an SSL context, so with
   the relay's self-signed certificate it never connects and B/Y do nothing. It is replaced by one
   that accepts the certificate and needs only the B button of the hand driving the arm
   (see CONTROLS); B is ignored while an episode is being saved (wait for READY);
 - park and unpark, two smooth ramps of the arm to a pose (see "Ramps" below):
-  - park = to the rest pose (SO101_REST_POSE, from so101_common.REST_POSE). Tapping B while recording
+  - park = to the rest pose (SO101_REST_POSE, from common.REST_POSE). Tapping B while recording
     parks the arm, then saves the episode; a discard parks it DISCARD_PARK_DELAY_S later;
-  - unpark = to the unpark pose (SO101_UNPARK_POSE, from so101_common.UNPARK_POSE; only with
+  - unpark = to the unpark pose (SO101_UNPARK_POSE, from common.UNPARK_POSE; only with
     record.py --unpark). Each recorded episode starts with it, and teleop continues from there;
 - IK joint limits widened to include the rest and unpark poses: the folded arm is outside the URDF
   limits, and the IK would otherwise snap it inside them (a ~10° wrist flick) when teleop engages.
@@ -37,7 +37,7 @@ HERE = Path(__file__).resolve().parent
 KIT_EXAMPLES = HERE.parent / "vr_teleop" / "vr-teleop-kit" / "examples"
 sys.path.insert(0, str(HERE))
 from _recording import phase
-from so101_common import camera_configs, load_config
+from common import camera_configs, load_config
 
 sys.path.insert(0, str(KIT_EXAMPLES))  # record_so101 imports teleop_so101 from its own folder
 import record_so101

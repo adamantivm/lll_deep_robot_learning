@@ -28,7 +28,8 @@ recordings/lego_box_julian_desk_01.toml            # a dataset: notes, bad episo
 training_mixes/lego_box_all_arms_v1.toml           # which recordings are trained on together
 training_runs/lego_box_smolvla_all_arms_v1.toml    # a training run: data, model, settings
 evaluations/lego_box_smolvla_all_arms_v1.toml      # that model's scores on the arm
-shared/                                            # code only
+scripts/                                           # the commands we run
+shared/                                            # the code behind them
 playground/<you>/                                  # personal tries
 ```
 
@@ -104,7 +105,8 @@ Training run files keep today's format.
 
 ## Migration, in small steps
 
-Today's commands keep working throughout.
+Commands change once, in step 6: `shared/lego_box/<name>.py …` becomes
+`scripts/<name>.py --task lego_box …` (`check_setup.py` takes no `--task`).
 
 1. ✅ **Move the two run files** to `training_runs/` and update the docs. No code changes: `--run` accepts any path.
 2. ✅ **Write `recordings/` files** by hand for the datasets we have. Set `dataset.revision` in new training runs.
@@ -112,8 +114,9 @@ Today's commands keep working throughout.
 4. ✅ **Automate the boring parts:** `record.py` creates the recording file; `push_dataset.py` fills in the
    version and writes the notes on the dataset's Hub page.
 5. **Make the first mix** once two arms have compatible data.
-6. ✅ **Separate Lego from generic code:** add `tasks/lego_box.toml` and move the scripts to `shared/so101/`,
-   leaving the old `shared/lego_box/` commands as shortcuts. Done early, together with the other moves, to disrupt everyone only once.
+6. ✅ **Separate Lego from generic code:** add `tasks/lego_box.toml` and move the commands to `scripts/`
+   and their helpers to `shared/lib/`. `shared/lego_box/` is gone. Done early, together with the other
+   moves, to disrupt everyone only once.
 
 Small fixes along the way, all done:
 
