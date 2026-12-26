@@ -22,6 +22,56 @@ For GPU training: an NVIDIA driver plus the
 Without VS Code: `npx @devcontainers/cli up --workspace-folder .` then
 `npx @devcontainers/cli exec --workspace-folder . bash`.
 
+## The workflow
+
+One loop: record demonstrations, train a policy on them, try it on the arm, repeat. The examples use
+the `lego_box` task and a setup called `alice_desk`; each step links to its full instructions.
+
+**Once:** [describe and calibrate your arm](setups/README.md), and
+[set up Modal](shared/cloud_train/README.md#one-time-setup-modal) for cloud training. Then check it all:
+
+```bash
+hf auth login                                          # Hugging Face, with a token that can write
+python scripts/check_setup.py --setup alice_desk       # never moves the arm
+```
+
+**1. [Record](scripts/README.md#record)** demonstrations. The arm moves at startup: make sure it's clear.
+
+```bash
+python scripts/record.py --setup alice_desk --task lego_box --session 01 --num-episodes 10 --display-data
+```
+
+**2. [Review](scripts/README.md#inspect-the-dataset-locally)** the episodes, and write your notes and the
+bad ones in `recordings/lego_box_alice_desk_01.toml`, which `record.py` created.
+
+```bash
+lerobot-dataset-viz --repo-id lazy-learners-lair/lego_box_alice_desk_01 --episode-index 0
+```
+
+**3. [Push](scripts/README.md#push-the-dataset-to-hugging-face)** the dataset to the Hub, then commit the
+recording file.
+
+```bash
+python scripts/push_dataset.py --setup alice_desk --task lego_box --session 01
+```
+
+**4. [Train](shared/cloud_train/README.md#run)** in the cloud. Copy a file in `training_runs/` under a new
+name, set the run name and the dataset in it, and commit it. Add `--probe` first to estimate time and cost.
+
+```bash
+modal run --detach shared/cloud_train/modal_train.py --run training_runs/<run name>.toml
+```
+
+**5. [Run the policy](scripts/README.md#run-a-trained-policy-on-the-arm)** on the arm, keeping a hand near
+Ctrl-C or the power switch.
+
+```bash
+python scripts/run_policy.py --setup alice_desk --task lego_box --policy lazy-learners-lair/<run name> --display-data
+```
+
+**6. Evaluate**, and decide what to record next. There's no script yet: the protocol is step 5 of the
+[Lego box plan](tasks/lego_box.md#steps).
+
 ## What the container gives you
 
 | Thing | How |
