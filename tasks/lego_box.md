@@ -63,7 +63,7 @@ arm absorb its calibration anyway.
 
 ```
 tasks/lego_box.toml                  # instruction text, trial scores
-scripts/                        # check_setup, record, push_dataset, run_policy
+scripts/                             # check_setup, record, push_dataset, run_policy
 shared/cloud_train/                  # training
 setups/<setup>/setup.toml            # physical setup: robot, cameras, teleop (see setups/README.md)
 recordings/lego_box_*.toml           # per dataset: notes, bad episodes, version
