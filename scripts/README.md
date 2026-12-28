@@ -7,6 +7,8 @@
 | `record.py` | Records demonstrations of a task |
 | `push_dataset.py` | Pushes a recorded dataset to the Hub |
 | `run_policy.py` | Runs a trained policy on the arm |
+| `run_eval.py` | Evaluates a policy: many trials, scored and recorded |
+| `push_eval.py` | Pushes the recorded trials of an evaluation to the Hub |
 
 Training starts from [`shared/cloud_train`](../shared/cloud_train/README.md). The code these commands
 share is in [`shared/lib/`](../shared/lib/).
@@ -152,3 +154,37 @@ One run is one trial (40 s, `--duration` to change it). The script refuses to st
 is not at rest, and moves it back to where it started at the end or on Ctrl-C. It uses your
 setup's cameras and the camera renaming the model was trained with, so it works for any model
 trained on data recorded with these scripts. `--dry-run` checks everything without moving the arm.
+
+## Evaluate a policy
+
+`run_eval.py` loads the model once and runs as many trials as you want. Start with the arm at rest,
+as above, and give each set of conditions its own `--variation` name:
+
+```bash
+python scripts/run_eval.py --setup julian_desk --task lego_box --variation blue_lego \
+    --evaluation evaluations/smolvla_lego_box_julian_desk_01b.toml --display-data
+```
+
+`--evaluation` adds the variation to a file you already have and runs the policy named in it. For a
+model's first evaluation, give `--policy <Hub repo id>` instead: it creates `evaluations/<model name>.toml`.
+
+| When | Key (in this terminal) |
+|---|---|
+| READY: set up the desk | Enter: start the trial · `q`: finish |
+| During a trial | → end it · ← discard it · Esc: discard it and finish |
+| After it, once the arm is back | the score's number (or `d` to discard), then an optional note |
+
+A trial also ends after `--duration` seconds (40). Ctrl-C ends the session; scored trials are kept.
+
+- **Scores and notes** go to the evaluation file: one file per model, one `[[evaluation]]`
+  section per variation. Trials are only ever added at the end, so you can edit your notes during the
+  session. Save the file before the next trial is scored.
+- **Cameras, joints and actions** go to a local dataset, `rollout_<model name>_<variation>`, one episode
+  per trial. The log is in `outputs/evaluations/`.
+
+When your notes are finished, push the trials. The scores and notes go on the dataset's page, the log
+in its `logs/` folder, and the pushed version in the evaluation file: commit it.
+
+```bash
+python scripts/push_eval.py --evaluation evaluations/smolvla_lego_box_julian_desk_01b.toml --variation blue_lego
+```

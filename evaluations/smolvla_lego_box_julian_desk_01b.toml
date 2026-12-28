@@ -1,0 +1,134 @@
+# How smolvla_lego_box_julian_desk_01b scored on the arm. One [[evaluation]] section per variation.
+#
+# score = how far the trial got (from tasks/lego_box.toml):
+#   failed    never reached the block
+#   reached   got to the block, no grasp
+#   grasped   held it, but didn't lift it off the desk
+#   lifted    lifted it, but it didn't end up in the box
+#   in_box    done
+
+policy = "lazy-learners-lair/smolvla_lego_box_julian_desk_01b"
+revision = "c7e226e"  # the model's commit id on the Hub
+
+# 01 - Everything as default as possible
+[[evaluation]]
+variation = "stock"
+date = 2026-12-28
+setup = "julian_desk"
+
+# Conditions: fill in before the first trial, then keep them the same for all trials
+duration_s = 40        # time limit per trial
+n_action_steps = 50
+fresh_run = true       # true: the policy is restarted for every trial
+positions = "Lego on the right, box on the left, varied slightly as in the training data"
+notes = """            # lighting, camera moved, anything unusual
+I am hitting ^C after each failed attempt, I don't let the robot retry
+"""             
+
+[[evaluation.trials]]
+trial = 1
+score = "in_box"
+notes = ""
+
+[[evaluation.trials]]
+trial = 2
+score = "in_box"
+notes = ""
+
+[[evaluation.trials]]
+trial = 3
+score = "in_box"
+notes = ""
+
+[[evaluation.trials]]
+trial = 4
+score = "in_box"
+notes = ""
+
+[[evaluation.trials]]
+trial = 5
+score = "reached"
+notes = ""
+
+[[evaluation.trials]]
+trial = 6
+score = "failed"
+notes = ""
+
+[[evaluation.trials]]
+trial = 7
+score = "reached"
+notes = "It first grabbed then let go and subseqeuently failed next grabs"
+
+[[evaluation.trials]]
+trial = 8
+score = "reached"
+notes = ""
+
+[[evaluation.trials]]
+trial = 9
+score = "in_box"
+notes = ""
+
+[[evaluation.trials]]
+trial = 10
+score = "in_box"
+notes = ""
+
+[[evaluation]]
+variation = "blue_white_lego"
+date = 2026-12-28
+setup = "julian_desk"
+rollout = "lazy-learners-lair/rollout_smolvla_lego_box_julian_desk_01b_blue_white_lego"  # the recorded trials, a dataset on the Hub
+rollout_revision = "852226ba4e6edac6c4df6e5de48e1b3879dc3596"  # its commit id, written by push_eval.py
+duration_s = 40
+n_action_steps = 50
+notes = "Replaced the yellow lego with a white and blue lego block"
+
+[[evaluation.trials]]
+trial = 1
+episode = 0
+score = "in_box"
+notes = ""
+
+[[evaluation.trials]]
+trial = 2
+episode = 1
+score = "in_box"
+notes = ""
+
+[[evaluation.trials]]
+trial = 3
+episode = 2
+score = "in_box"
+notes = ""
+
+[[evaluation.trials]]
+trial = 4
+episode = 3
+score = "reached"
+notes = ""
+
+[[evaluation.trials]]
+trial = 5
+episode = 4
+score = "in_box"
+notes = "lego standing"
+
+[[evaluation.trials]]
+trial = 6
+episode = 5
+score = "in_box"
+notes = "lego a bit farther out"
+
+[[evaluation.trials]]
+trial = 7
+episode = 6
+score = "in_box"
+notes = ""
+
+[[evaluation.trials]]
+trial = 8
+episode = 7
+score = "lifted"
+notes = "Tried three times then ran out of steps"

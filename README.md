@@ -69,8 +69,12 @@ Ctrl-C or the power switch.
 python scripts/run_policy.py --setup alice_desk --task lego_box --policy lazy-learners-lair/<run name> --display-data
 ```
 
-**6. Evaluate**, and decide what to record next. There's no script yet: the protocol is step 5 of the
-[Lego box plan](tasks/lego_box.md#steps).
+**6. [Evaluate](scripts/README.md#evaluate-a-policy)**, and decide what to record next. The protocol is
+step 5 of the [Lego box plan](tasks/lego_box.md#steps).
+
+```bash
+python scripts/run_eval.py --setup alice_desk --task lego_box --variation stock --policy lazy-learners-lair/<run name>
+```
 
 ## What the container gives you
 
@@ -102,6 +106,7 @@ setups/          one folder per arm: ports, cameras, calibration
 tasks/           one file per task: instruction text, how a trial is scored
 recordings/      one file per dataset: notes, bad episodes, version on the Hub
 training_runs/   one file per training run: data, model, settings
+evaluations/     one file per model: how it scored on the arm, trial by trial
 playground/<you> personal scratch space: commit freely, no review
 shared/          code that several of us use, changed via PR: cloud training, VR teleop, helpers
 notes/           learning notes, links, experiment write-ups
@@ -109,7 +114,7 @@ scripts/         the commands we run: check, record, push, run a policy (see scr
 outputs/, data/  git-ignored: datasets, checkpoints, videos (share them via the HF Hub)
 ```
 
-`training_mixes/` and `evaluations/` will join them with their first file. Git holds the small files
+`training_mixes/` will join them with its first file. Git holds the small files
 people write; datasets and models live on the Hub, under the **same name** as the file about them.
 Anyone can add files to these folders. Why it's organized this way:
 [workflow-design.md](playground/julian/docs/workflow-design.md).
