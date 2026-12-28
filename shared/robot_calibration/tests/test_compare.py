@@ -6,7 +6,7 @@ import pytest
 from _lerobot_io import save_calibration
 from _session import kinematics_file
 from common import load_config
-from kinematics import CameraIntrinsics, Kinematics, model, pose_matrix
+from kinematics import CameraIntrinsics, FixedCamera, Kinematics, model, pose_matrix
 from test_arm_monitor import calibration
 from test_cli import SETUP
 
@@ -31,6 +31,12 @@ def robots(tmp_path_factory):
         kin.T_gripper_camera = model().T_gripper_camera @ pose_matrix(camera)
         K = np.array([[focal, 0, 319.5], [0, focal, 239.5], [0, 0, 1.0]])
         kin.intrinsics, kin.calibrated = CameraIntrinsics((640, 480), K, np.zeros(4)), True
+        if name != "twin":  # 45 cm above a spot 25 cm in front of the base, looking straight down
+            lens = CameraIntrinsics((640, 480), K.copy(), np.zeros(4))
+            T = pose_matrix([np.pi, 0, 0, 0.25, 0.0, 0.45])
+            if name == "bent":
+                T = T @ pose_matrix([0, 0, 0, 0.03, 0.0, 0.0])
+            kin.top_camera = FixedCamera(T, lens)
         kin.save(kinematics_file(cfg))
         out.append(compare.load_robot(root / "setup.toml"))
     return out
@@ -59,6 +65,23 @@ def test_arms_are_compared_pair_by_pair(robots):
         abs(other["gripper_mm"]["median"] - result["robots"]["bent"]["gripper_mm"]["median"]) < 0.3
     )
     assert other["pixels"]["median"] > 20 and other["object_in_gripper_mm"]["median"] > 20
+
+
+def test_overhead_cameras_are_described_and_compared_where_calibrated(robots):
+    result = compare.compare(robots, count=100)
+    exact, twin = result["robots"]["exact"], result["robots"]["twin"]
+    assert "top_camera" not in twin
+    top = exact["top_camera"]
+    assert np.allclose(top["position_mm"], [250, 0, 450]) and top["down_deg"] < 1e-6
+    assert np.allclose(top["looks_at_mm"], [250, 0, 0], atol=1e-6)
+    pair = result["pairs"][("exact", "bent")]
+    assert abs(pair["top_camera_mm"] - 30) < 1e-6 and pair["top_camera_deg"] < 1e-6
+    # 3 cm sideways, seen from 45 cm by lenses of 407 and 480 px: tens of pixels
+    assert 20 < pair["top_pixels"]["median"] < 80
+    assert "top_camera_mm" not in result["pairs"][("exact", "twin")]
+    text = compare.report(result)
+    assert "5. Overhead cameras" in text and "cameras sit 30 mm" in text
+    assert "no setup has its overhead camera" in compare.report(compare.compare(robots[1:2], 50))
 
 
 def test_poses_are_ones_every_arm_can_reach(robots):

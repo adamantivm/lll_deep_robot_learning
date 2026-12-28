@@ -1,7 +1,8 @@
 """Put a solved calibration to use. Does not move the arm; --write-eeprom writes to the servos.
 
     python shared/robot_calibration/apply.py <session>
-        writes setups/<setup>/calibration/kinematics/<id>.json: the joint zeros and the wrist camera.
+        writes setups/<setup>/calibration/kinematics/<id>.json: the joint zeros, the wrist camera
+        and, where the session had one, the overhead camera.
         LeRobot is not affected; kinematics.py and the calibration tools use the file from then on.
 
     python shared/robot_calibration/apply.py <session> --lerobot-json shrink --write-eeprom

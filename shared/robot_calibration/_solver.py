@@ -26,6 +26,7 @@ from _board import Board, Detection
 from kinematics import (
     ARM_JOINTS,
     CameraIntrinsics,
+    FixedCamera,
     JointMap,
     Kinematics,
     fk,
@@ -203,6 +204,131 @@ def initial_board_pose(
     if not estimates:
         raise ValueError("the target was not found in any view")
     return average_pose(np.array(estimates))
+
+
+# ---- a camera that stands still (the overhead camera)
+
+
+@dataclass
+class FixedCameraFit:
+    camera: FixedCamera
+    T_camera_board: np.ndarray
+    rms_px: float  # chessboard corners, unweighted
+    frames: int  # pictures that showed the sheet
+    points: int  # distinct points (chessboard and marker corners) that entered the fit
+    focal_std_px: float  # what the fit itself says it does not know
+    position_std_mm: float  # ... of the camera against the sheet, mostly along its line of sight
+    tilt_deg: float  # between the camera's line of sight and the sheet's normal
+
+    @property
+    def focal_decided(self) -> bool:
+        """False when the camera looks so squarely at the sheet that a longer lens further away
+        would have taken the same picture."""
+        return self.focal_std_px < 0.05 * self.camera.intrinsics.K[0, 0]
+
+
+def merge_static(detections: list[Detection], share: float = 0.25) -> tuple[Detection, int]:
+    """One detection from many pictures of a sheet that did not move, taken while the arm passed
+    in front of it: per point, the median of the pictures that show it. A point seen in fewer than
+    `share` of the pictures that show the sheet at all is left out. Also returns that number of
+    pictures."""
+    seen = [d for d in detections if len(d.ids) or len(d.marker_ids)]
+    need = max(1, int(np.ceil(share * len(seen))))
+
+    def merge(ids_of, points_of, shape):
+        found: dict[int, list] = {}
+        for d in seen:
+            for point_id, point in zip(ids_of(d), points_of(d)):
+                found.setdefault(int(point_id), []).append(point)
+        keep = sorted(i for i, points in found.items() if len(points) >= need)
+        merged = np.array([np.median(found[i], axis=0) for i in keep], float).reshape(shape)
+        return np.array(keep, int), merged
+
+    ids, corners = merge(lambda d: d.ids, lambda d: d.corners, (-1, 2))
+    marker_ids, marker_corners = merge(
+        lambda d: d.marker_ids, lambda d: d.marker_corners, (-1, 4, 2)
+    )
+    return Detection(ids, corners, marker_ids, marker_corners), len(seen)
+
+
+def fit_fixed_camera(
+    board: Board,
+    detections: list[Detection],
+    size: tuple[int, int],
+    T_base_board: np.ndarray,
+    options: FitOptions | None = None,
+) -> FixedCameraFit:
+    """Focal length and pose of a camera that saw the sheet from one place only.
+
+    One view of one flat sheet cannot give a whole camera calibration. Seen at a slant it does
+    decide one focal length (how fast the far squares shrink) and the camera's pose; it does not
+    decide the principal point or the lens distortion, which are taken as the image centre and
+    none. Seen squarely it does not even decide the focal length (see FixedCameraFit.focal_decided).
+    T_base_board is where the arm's fit found the sheet: it turns the pose into one in the base frame.
+    """
+    from scipy.optimize import least_squares
+
+    options = options or FitOptions()
+    merged, frames = merge_static(detections)
+    points, pixels, n_corners = view_points(board, merged, options.use_markers)
+    if len(points) < 12:
+        raise ValueError(f"the overhead camera shows only {len(points)} points of the sheet")
+    sigma = np.r_[
+        np.full(n_corners, options.sigma_corner_px),
+        np.full(len(points) - n_corners, options.sigma_marker_px),
+    ]
+    width, height = size
+    centre = ((width - 1) / 2, (height - 1) / 2)
+
+    def lens(focal: float) -> CameraIntrinsics:
+        K = np.array([[focal, 0, centre[0]], [0, focal, centre[1]], [0, 0, 1.0]])
+        return CameraIntrinsics((width, height), K, np.zeros(4))
+
+    def residuals(x):
+        T = pose_matrix(x[1:])
+        in_camera = points @ T[:3, :3].T + T[:3, 3]
+        in_camera[:, 2] = np.maximum(in_camera[:, 2], 1e-3)
+        return ((lens(x[0]).project(in_camera) - pixels) / sigma[:, None]).ravel()
+
+    # Where to start: the focal length, out of a wide range, whose best pose fits best.
+    starts = []
+    for focal in width * np.geomspace(0.4, 4.0, 14):
+        found = board_in_camera(board, merged, lens(focal), options.use_markers)
+        if found is not None:
+            starts.append((found[1], np.r_[focal, pose_vector(found[0])]))
+    if not starts:
+        raise ValueError("no camera pose explains what the overhead camera shows of the sheet")
+    x0 = min(starts, key=lambda s: s[0])[1]
+    result = least_squares(
+        residuals, x0, x_scale="jac", loss="huber", f_scale=options.huber, max_nfev=200
+    )
+    x, r, J = result.x, residuals(result.x), result.jac
+    weight = np.where(np.abs(r) <= options.huber, 1.0, options.huber / np.maximum(np.abs(r), 1e-12))
+    inflate = max(1.0, float((weight * r * r).sum()) / max(1, len(r) - len(x)))
+    # Not a pseudo-inverse: that would drop a direction the picture says nothing about (focal length
+    # against distance, for a camera square to the sheet) and report it as known exactly.
+    scale = np.maximum(np.linalg.norm(J, axis=0), 1e-12)
+    values, vectors = np.linalg.eigh((J / scale).T @ ((J / scale) * weight[:, None]))
+    values = np.maximum(values, 1e-12 * values.max())
+    covariance = (vectors / values) @ vectors.T / np.outer(scale, scale) * inflate
+    T_camera_board = pose_matrix(x[1:])
+    # The camera's position in the sheet's frame is -R' t: its spread follows from that of (r, t).
+    step, where = 1e-6, lambda v: -(pose_matrix(v)[:3, :3].T @ pose_matrix(v)[:3, 3])
+    D = np.column_stack(
+        [(where(x[1:] + step * np.eye(6)[k]) - where(x[1:])) / step for k in range(6)]
+    )
+    position = D @ covariance[1:, 1:] @ D.T
+    errors = (r.reshape(-1, 2) * sigma[:, None])[:n_corners]
+    return FixedCameraFit(
+        camera=FixedCamera(T_base_board @ invert(T_camera_board), lens(float(x[0]))),
+        T_camera_board=T_camera_board,
+        rms_px=float(np.sqrt((errors**2).sum(axis=1).mean())) if n_corners else float("nan"),
+        frames=frames,
+        points=len(points),
+        focal_std_px=float(np.sqrt(max(covariance[0, 0], 0.0))),
+        position_std_mm=float(np.sqrt(max(np.trace(position), 0.0)) * 1e3),
+        tilt_deg=float(np.degrees(np.arccos(np.clip(abs(T_camera_board[2, 2]), 0.0, 1.0)))),
+    )
 
 
 # ---- the kinematic fit

@@ -3,8 +3,16 @@ from dataclasses import replace
 import numpy as np
 import pytest
 from _board import predict_detection
-from _solver import FitOptions, View, board_in_camera, calibrate_intrinsics, solve
-from kinematics import invert, pose_vector
+from _solver import (
+    FitOptions,
+    View,
+    board_in_camera,
+    calibrate_intrinsics,
+    fit_fixed_camera,
+    merge_static,
+    solve,
+)
+from kinematics import CameraIntrinsics, invert, pose_matrix, pose_vector
 from synthetic import make_session
 
 
@@ -241,3 +249,70 @@ def test_a_handful_of_views_fits_one_focal_length_only(session):
     assert used == 6 and few.K[0, 0] == few.K[1, 1]
     assert few.K[0, 2] == (session.size[0] - 1) / 2 and np.all(few.dist[1:] == 0)
     assert abs(few.K[0, 0] - session.truth.intrinsics.K[0, 0]) < 25
+
+
+def overhead_views(session, tilt_deg, focal=610.0, frames=30, seed=3):
+    """What a camera standing 45 cm from the sheet's middle sees of it, picture after picture,
+    while the arm hides a different part of the sheet each time. Returns the pictures' detections
+    and the camera's true pose in the base frame."""
+    rng = np.random.default_rng(seed)
+    board = session.board
+    lens = CameraIntrinsics(
+        (640, 480), np.array([[focal, 0, 319.5], [0, focal, 239.5], [0, 0, 1.0]]), np.zeros(4)
+    )
+    middle = board.corner_points.mean(axis=0)
+    # Looking along the board's +z (into the table), turned about the board's x axis by the tilt.
+    T_board_camera = pose_matrix([np.radians(tilt_deg), 0, 0, *middle]) @ pose_matrix(
+        [0, 0, 0.02, 0, 0, -0.45]
+    )
+    full = predict_detection(board, lens, invert(T_board_camera))
+    assert len(full) == len(board.corner_points)
+    seen = []
+    for _ in range(frames):
+        hidden = rng.choice(full.marker_ids, size=4, replace=False)
+        keep = ~np.isin(full.marker_ids, hidden)
+        corners = np.array(
+            [
+                i
+                for i in full.ids
+                if not np.isin(board.marker_ids[board.corner_markers[i]], hidden).any()
+            ],
+            int,
+        )
+        seen.append(
+            replace(
+                full,
+                ids=corners,
+                corners=full.corners[corners] + rng.normal(0, 0.3, (len(corners), 2)),
+                marker_ids=full.marker_ids[keep],
+                marker_corners=full.marker_corners[keep] + rng.normal(0, 0.6, (keep.sum(), 4, 2)),
+            )
+        )
+    return seen, session.T_base_board @ T_board_camera
+
+
+def test_overhead_camera_is_placed_from_its_one_view_of_the_sheet(session):
+    seen, truth = overhead_views(session, tilt_deg=27.0)
+    merged, frames = merge_static(seen)
+    assert frames == 30 and len(merged) == len(session.board.corner_points)
+    found = fit_fixed_camera(session.board, seen, (640, 480), session.T_base_board)
+    rotation, distance = pose_difference(truth, found.camera.T_base_camera)
+    assert rotation < 0.3 and distance < 6.0
+    focal = found.camera.intrinsics.K[0, 0]
+    assert abs(focal - 610.0) < 3 * found.focal_std_px + 1 and found.focal_std_px < 8
+    assert found.focal_decided and found.rms_px < 0.3 and abs(found.tilt_deg - 27.0) < 0.5
+    # A spot on the table lands where the true camera shows it.
+    spot = session.T_base_board[:3, 3] + [0.05, 0.03, 0.0]
+    true_camera = replace(found.camera, T_base_camera=truth)
+    true_camera.intrinsics.K[0, 0] = true_camera.intrinsics.K[1, 1] = 610.0
+    true_pixel = true_camera.pixels(spot)
+    true_camera.intrinsics.K[0, 0] = true_camera.intrinsics.K[1, 1] = focal
+    assert np.linalg.norm(found.camera.pixels(spot) - true_pixel) < 1.5
+
+
+def test_overhead_camera_looking_squarely_at_the_sheet_says_its_focal_length_is_open(session):
+    seen, _ = overhead_views(session, tilt_deg=0.0)
+    found = fit_fixed_camera(session.board, seen, (640, 480), session.T_base_board)
+    assert not found.focal_decided
+    with pytest.raises(ValueError, match="only"):
+        fit_fixed_camera(session.board, seen[:0], (640, 480), session.T_base_board)

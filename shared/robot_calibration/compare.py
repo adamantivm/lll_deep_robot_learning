@@ -13,7 +13,9 @@ the two, over a few hundred working poses, this prints and draws:
   2. between arms: how far apart two arms' grippers are when both are sent the same joint values,
      which is what data recorded on one arm means when it is replayed or learnt on another;
   3. wrist cameras: how differently they sit on the gripper and how differently they see the same
-     thing, and what that does to where a detected object is believed to be.
+     thing, and what that does to where a detected object is believed to be;
+  4. overhead cameras (where a setup has one calibrated): where each sits and looks relative to
+     its robot's base, and how far apart the same spot on the table lands in two setups' pictures.
 
 The picture goes to outputs/robot_calibration/compare/comparison.png.
 
@@ -160,6 +162,29 @@ def camera_grid(depth: float = OBJECT_DEPTH, columns: int = 5, rows: int = 4) ->
     )
 
 
+def table_grid(columns: int = 5, rows: int = 4) -> np.ndarray:
+    """Spots on the table in front of a robot, (n, 3) in its base frame: where the work is."""
+    x, y = np.meshgrid(np.linspace(0.10, 0.40, columns), np.linspace(-0.15, 0.15, rows))
+    return np.column_stack([x.ravel(), y.ravel(), np.zeros(x.size)])
+
+
+def overhead(camera) -> dict:
+    """Where a setup's overhead camera sits and looks, in its robot's base frame."""
+    T, K = camera.T_base_camera, camera.intrinsics.K
+    position, sight = T[:3, 3], T[:3, 2]
+    entry = {
+        "position_mm": position * 1e3,
+        "down_deg": float(np.degrees(np.arccos(np.clip(-sight[2], -1.0, 1.0)))),
+        "focal_px": float(K[0, 0]),
+        "fov_deg": float(np.degrees(2 * np.arctan(camera.intrinsics.size[0] / 2 / K[0, 0]))),
+        "size": camera.intrinsics.size,
+        "pixels": camera.pixels(table_grid()),
+    }
+    if sight[2] < -1e-6:  # where its line of sight meets the table
+        entry["looks_at_mm"] = (position - sight * position[2] / sight[2]) * 1e3
+    return entry
+
+
 def to_frame(T: np.ndarray, points: np.ndarray) -> np.ndarray:
     return points @ T[..., :3, :3].swapaxes(-1, -2) + T[..., None, :3, 3]
 
@@ -203,6 +228,8 @@ def compare(robots: list[Robot], count: int = 400, seed: int = 0) -> dict:
             entry["pixels"] = kin.intrinsics.project(to_frame(invert(kin.T_gripper_camera), scene))
             tip = invert(kin.T_gripper_camera) @ np.r_[model().tip_in_gripper, 1.0]
             entry["jaw_tip_px"] = kin.intrinsics.project(tip[:3])
+        if kin.top_camera is not None:
+            entry["top_camera"] = overhead(kin.top_camera)
         out["robots"][robot.name] = entry
 
     for a, b in itertools.combinations(robots, 2):
@@ -228,6 +255,15 @@ def compare(robots: list[Robot], count: int = 400, seed: int = 0) -> dict:
         ra, rb = out["robots"][a.name], out["robots"][b.name]
         if "pixels" in ra and "pixels" in rb:
             pair["pixels"] = spread(np.linalg.norm(ra["pixels"] - rb["pixels"], axis=1))
+        if "top_camera" in ra and "top_camera" in rb:
+            between = invert(a.kinematics.top_camera.T_base_camera) @ (
+                b.kinematics.top_camera.T_base_camera
+            )
+            pair["top_camera_deg"] = float(rotation_angle_deg(between[:3, :3]))
+            pair["top_camera_mm"] = float(np.linalg.norm(between[:3, 3]) * 1e3)
+            pair["top_pixels"] = spread(
+                np.linalg.norm(ra["top_camera"]["pixels"] - rb["top_camera"]["pixels"], axis=1)
+            )
         out["pairs"][(a.name, b.name)] = pair
     return out
 
@@ -297,6 +333,29 @@ def report(result: dict) -> str:
         lines.append(
             f"   {a + ' / ' + b + ' (same picture, same joints)':{label}}   {three(p['object_in_gripper_mm'], 'mm'):>24}   {three(p['object_in_base_mm'], 'mm'):>24}"
         )
+    lines += ["", "5. Overhead cameras, in each robot's base frame (x forward, y left, z up)"]
+    tops = {name: r["top_camera"] for name, r in robots.items() if "top_camera" in r}
+    if not tops:
+        lines.append(
+            "   (no setup has its overhead camera calibrated: solve.py does it from a session)"
+        )
+    for name, t in tops.items():
+        x, y, z = t["position_mm"]
+        at = (
+            f", at the table {t['looks_at_mm'][0]:+.0f}, {t['looks_at_mm'][1]:+.0f} mm"
+            if "looks_at_mm" in t
+            else ""
+        )
+        lines.append(
+            f"   {name:{width}}position {x:+5.0f}, {y:+5.0f}, {z:+5.0f} mm   looks {t['down_deg']:.0f}° off straight down{at}"
+            f"   {t['fov_deg']:.0f}° wide ({t['focal_px']:.0f} px)"
+        )
+    for (a, b), p in pairs.items():
+        if "top_camera_mm" in p:
+            lines.append(
+                f"   {a} / {b}: cameras sit {p['top_camera_mm']:.0f} mm and {p['top_camera_deg']:.1f}° apart against their robots;"
+                f" the same spot on the table lands {three(p['top_pixels'], 'px')} apart in their pictures"
+            )
     lines += [
         "",
         "Not measured: pan and wrist-roll zeros (taken as LeRobot's on every arm), and differences in",
@@ -315,12 +374,12 @@ def figure(robots: list[Robot], result: dict):
     names = [r.name for r in robots]
     colour = dict(zip(names, COLOURS))
     data, pairs, degrees = result["robots"], result["pairs"], result["degrees"]
-    fig = Figure(figsize=(16, 9.6), facecolor="white")
-    axes = fig.subplots(2, 3)
-    fig.subplots_adjust(left=0.06, right=0.98, top=0.86, bottom=0.07, wspace=0.28, hspace=0.42)
-    fig.text(0.06, 0.955, "How alike are our arms?", fontsize=19, color=INK, weight="bold")
+    fig = Figure(figsize=(21.5, 9.6), facecolor="white")
+    axes = fig.subplots(2, 4)
+    fig.subplots_adjust(left=0.045, right=0.985, top=0.86, bottom=0.07, wspace=0.28, hspace=0.42)
+    fig.text(0.045, 0.955, "How alike are our arms?", fontsize=19, color=INK, weight="bold")
     fig.text(
-        0.06,
+        0.045,
         0.918,
         "The same LeRobot joint values, on each calibrated arm, against the simple model (zeros mid-range) and against each other. "
         f"{len(degrees)} working poses.",
@@ -557,6 +616,91 @@ def figure(robots: list[Robot], result: dict):
         "same picture, same joint values: how far apart the arms place it",
         "mm",
     )
+
+    # G. where the overhead cameras are
+    tops = {name: data[name]["top_camera"] for name in names if "top_camera" in data[name]}
+
+    def none_calibrated(ax):
+        ax.axis("off")
+        ax.text(
+            0.5,
+            0.5,
+            "no overhead camera calibrated",
+            ha="center",
+            va="center",
+            color=MUTED,
+            fontsize=11,
+            transform=ax.transAxes,
+        )
+
+    ax = axes[0, 3]
+    dress(
+        ax,
+        "Overhead cameras",
+        "side view, each in its robot's base frame; line: where it looks",
+    )
+    if tops:
+        points, _ = skeleton(np.radians(pose), model().T_gripper_camera)
+        ax.plot(points[:, 0] * 100, points[:, 2] * 100, "--", color="#9c9c9c", lw=2)
+        for row, (name, t) in enumerate(tops.items()):
+            x, y, z = t["position_mm"] / 10
+            if "looks_at_mm" in t:
+                ax.plot([x, t["looks_at_mm"][0] / 10], [z, 0], color=colour[name], lw=1.5)
+            ax.plot(x, z, "s", color=colour[name], ms=10, mec="white", mew=1.5)
+            ax.text(
+                0.03,
+                0.96 - 0.065 * row,
+                f"{name}: {x:+.0f} cm forward, {y:+.0f} left, {z:.0f} up; {t['down_deg']:.0f}° off straight down",
+                transform=ax.transAxes,
+                fontsize=8.5,
+                color=colour[name],
+                va="top",
+            )
+        ax.axhline(0, color="#c2c2c2", lw=1)
+        ax.set_aspect("equal", adjustable="datalim")
+        ax.margins(0.15)
+        ax.set_ylim(-2, 1.45 * max(t["position_mm"][2] for t in tops.values()) / 10)
+        ax.set_xlabel("forward (cm)")
+        ax.set_ylabel("up (cm)")
+        ax.grid(color=GRID, lw=0.6)
+        ax.set_axisbelow(True)
+    else:
+        none_calibrated(ax)
+
+    # H. what they see of the table
+    ax = axes[1, 3]
+    dress(
+        ax,
+        "The table, through each overhead camera",
+        "the same spots in front of each robot; ring: nearest it, on its right",
+    )
+    if tops:
+        width, height = (
+            max(t["size"][0] for t in tops.values()),
+            max(t["size"][1] for t in tops.values()),
+        )
+        ax.add_patch(
+            __import__("matplotlib.patches", fromlist=["Rectangle"]).Rectangle(
+                (0, 0), width, height, fill=False, ec="#c2c2c2", lw=1
+            )
+        )
+        for name, t in tops.items():
+            ax.plot(
+                t["pixels"][:, 0],
+                t["pixels"][:, 1],
+                "o",
+                color=colour[name],
+                ms=6,
+                mec="white",
+                mew=1,
+            )
+            ax.plot(*t["pixels"][0], "o", color=colour[name], ms=13, mfc="none", mew=1.5)
+        ax.set_xlim(-0.22 * width, 1.22 * width)
+        ax.set_ylim(1.25 * height, -0.2 * height)
+        ax.set_aspect("equal")
+        ax.set_xlabel("pixels")
+    else:
+        none_calibrated(ax)
     return fig
 
 

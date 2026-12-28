@@ -26,7 +26,16 @@ import numpy as np
 from _lerobot_io import ARM_JOINTS, LEROBOT_DEG_PER_TICK, MOTORS, TICKS_PER_TURN, middle_ticks
 from scipy.spatial.transform import Rotation
 
-__all__ = ["ARM_JOINTS", "MOTORS", "CameraIntrinsics", "JointMap", "Kinematics", "fk", "model"]
+__all__ = [
+    "ARM_JOINTS",
+    "MOTORS",
+    "CameraIntrinsics",
+    "FixedCamera",
+    "JointMap",
+    "Kinematics",
+    "fk",
+    "model",
+]
 
 MODEL_XML = Path(__file__).resolve().parent / "so101_calib.xml"
 RAD_PER_TICK = 2 * np.pi / TICKS_PER_TURN
@@ -248,6 +257,35 @@ class CameraIntrinsics:
         return cls(tuple(data["size"]), np.array(data["K"], float), np.array(data["dist"], float))
 
 
+@dataclass
+class FixedCamera:
+    """A camera that stands still next to the robot (the overhead "top" camera)."""
+
+    T_base_camera: np.ndarray  # the camera in the robot's base frame (OpenCV axes)
+    intrinsics: CameraIntrinsics
+    info: dict = field(default_factory=dict)  # how well the fit knows it (see solve.py)
+
+    def pixels(self, points) -> np.ndarray:
+        """Points in the base frame (..., 3) -> pixels (..., 2)."""
+        T = invert(self.T_base_camera)
+        return self.intrinsics.project(np.asarray(points, float) @ T[:3, :3].T + T[:3, 3])
+
+    def to_json(self) -> dict:
+        return {
+            "T_base_camera": np.round(self.T_base_camera, 9).tolist(),
+            "intrinsics": self.intrinsics.to_json(),
+            "info": self.info,
+        }
+
+    @classmethod
+    def from_json(cls, data: dict) -> FixedCamera:
+        return cls(
+            np.array(data["T_base_camera"], float),
+            CameraIntrinsics.from_json(data["intrinsics"]),
+            data.get("info", {}),
+        )
+
+
 # ---- the calibrated arm
 
 
@@ -261,6 +299,7 @@ class Kinematics:
     homing_offsets: dict[str, int] | None = None
     info: dict = field(default_factory=dict)
     calibrated: bool = False  # False: zeros merely assumed from the LeRobot file
+    top_camera: FixedCamera | None = None  # the overhead camera, where it has been calibrated
 
     def angles(self, ticks) -> np.ndarray:
         return self.joint_map.angles(ticks)
@@ -297,6 +336,7 @@ class Kinematics:
                 "T_gripper_camera": np.round(self.T_gripper_camera, 9).tolist(),
                 "intrinsics": self.intrinsics.to_json() if self.intrinsics else None,
             },
+            "top_camera": self.top_camera.to_json() if self.top_camera else None,
             "info": self.info,
         }
 
@@ -317,6 +357,9 @@ class Kinematics:
             homing_offsets=data.get("homing_offsets"),
             info=data.get("info", {}),
             calibrated=bool(data.get("calibrated", True)),
+            top_camera=FixedCamera.from_json(data["top_camera"])
+            if data.get("top_camera")
+            else None,
         )
 
     def save(self, path: Path) -> None:

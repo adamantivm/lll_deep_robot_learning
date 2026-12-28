@@ -195,6 +195,8 @@ class Run:
             frame = self.top.latest()
             top_image = frame.image
             entry["top"] = {
+                # solve.py places the camera from these
+                "detection": detection_to_json(frame.detection),
                 "corners": len(frame.detection),
                 "sheet_shift_px": self.sheet_shift(frame.detection),
             }
@@ -721,6 +723,9 @@ def main() -> int:
                 "stages": stages,
                 "until": args.until,
                 "estimate": estimate.to_json(),
+                "top_image_size": None
+                if top is None
+                else list(top.wait_for_frame().image.shape[1::-1]),
             },
         )
         say(f"session: {relative(session.folder)}")

@@ -13,6 +13,7 @@ from common import load_config
 from kinematics import Kinematics
 from synthetic import make_session
 from test_arm_monitor import calibration
+from test_solver import overhead_views, pose_difference
 
 SETUP = """
 [setup]
@@ -43,9 +44,17 @@ def world(tmp_path_factory):
     made = make_session(36, seed=5, revisit=3)
     mp = pytest.MonkeyPatch()
     mp.setattr("_session.OUTPUTS", root / "outputs")
-    session = Session.create(cfg, made.board.spec, calibration(), made.reference, made.size)
+    session = Session.create(
+        cfg,
+        made.board.spec,
+        calibration(),
+        made.reference,
+        made.size,
+        extra={"top_image_size": [640, 480]},
+    )
     mp.undo()
-    for view in made.views:
+    top, made.T_base_top = overhead_views(made, tilt_deg=25.0, frames=len(made.views))
+    for view, above in zip(made.views, top):
         session.add_view(
             {
                 "name": view.name,
@@ -53,6 +62,7 @@ def world(tmp_path_factory):
                 "ticks": dict(zip(MOTORS, [*view.ticks.tolist(), 2900.0])),
                 "goal": dict(zip(MOTORS, [*view.goal.tolist(), 2900.0])),
                 "wrist": detection_to_json(view.detection),
+                "top": {"detection": detection_to_json(above), "corners": len(above)},
             }
         )
     return toml, cfg, session, made
@@ -73,6 +83,7 @@ def test_check_reports_and_writes_nothing(world, monkeypatch, capsys):
     assert code == 0
     assert "kinematic check" in out and "present calibration, against the camera" in out
     assert "shoulder_lift" in out and "'shrink'" in out and "'extend'" in out
+    assert "Overhead camera" in out and "focal length" in out and "px RMS\n  focal length" in out
     assert sorted(p.name for p in session.folder.iterdir()) == before
 
 
@@ -101,6 +112,11 @@ def test_solve_writes_report_solution_and_candidates(world, monkeypatch, capsys)
     middle = middle_ticks(shrink)
     assert all(abs(middle[j] - z) <= 0.25 for j, z in zip(ARM_JOINTS, fitted.joint_map.zero_ticks))
     assert "Joint zeros" in (session.folder / "report.txt").read_text()
+    # the overhead camera: placed in the base frame through the sheet the arm's fit found
+    rotation, distance = pose_difference(made.T_base_top, fitted.top_camera.T_base_camera)
+    assert rotation < 0.6 and distance < 8.0
+    assert abs(fitted.top_camera.intrinsics.K[0, 0] - 610.0) < 15
+    assert fitted.top_camera.info["frames"] == len(made.views)
 
 
 def test_apply_writes_the_kinematics_file_and_only_on_request_the_lerobot_file(
@@ -114,6 +130,7 @@ def test_apply_writes_the_kinematics_file_and_only_on_request_the_lerobot_file(
     assert code == 0 and cfg.calibration_file.read_text() == before, "LeRobot's file is left alone"
     kin = Kinematics.for_setup(cfg)
     assert kin.calibrated and kin.intrinsics is not None and kin.info["views"] > 30
+    assert kin.top_camera is not None and kin.top_camera.T_base_camera[2, 3] > 0.3
     ticks = made.views[0].ticks
     assert np.abs(np.degrees(kin.angles(ticks) - made.truth.angles(ticks))).max() < 0.5
 

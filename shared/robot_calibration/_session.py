@@ -142,6 +142,33 @@ class Session:
         ]
 
 
+def top_detections(sessions: list[Session]) -> tuple[list, tuple[int, int] | None]:
+    """What the overhead camera saw of the sheet at every pose of these sessions, and its image
+    size. Sessions collected before the detections were recorded are detected again from their
+    saved pictures. An empty list when there was no overhead camera."""
+    import cv2
+    from _board import Detector
+
+    found, size, detector = [], None, None
+    for session in sessions:
+        if session.meta.get("top_image_size"):
+            size = tuple(session.meta["top_image_size"])
+        for record in session.records():
+            top = record.get("top")
+            if top is None:
+                continue
+            if "detection" in top:
+                found.append(detection_from_json(top["detection"]))
+                continue
+            image = cv2.imread(str(session.folder / "images" / f"{record['name']}_top.png"))
+            if image is None:
+                continue
+            size = size or image.shape[1::-1]
+            detector = detector or Detector(session.board)
+            found.append(detector.detect(image))
+    return (found, size) if size else ([], None)
+
+
 def detection_to_json(detection) -> dict:
     import numpy as np
 

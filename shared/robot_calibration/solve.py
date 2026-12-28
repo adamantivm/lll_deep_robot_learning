@@ -5,10 +5,13 @@ the robot: it only reads session folders, and can be run again with other option
     python shared/robot_calibration/solve.py <session> --check        # report only, write nothing
 
 It fits the joint zeros (shoulder_lift, elbow_flex, wrist_flex), the wrist camera and where the sheet
-lay, and reports how far the tool point is from where the setup's present files say it is.
+lay, and reports how far the tool point is from where the setup's present files say it is. Where
+the session has an overhead camera, its focal length and its pose in the robot's base frame are
+fitted from what it saw of the sheet.
 Without --check it writes into the session folder: report.txt, solution.json, diagnostics.png,
-jaw_check.png (the fitted camera's idea of where the jaw tip is, drawn into six pictures) and
-candidate LeRobot calibration files. Nothing in setups/ changes until apply.py is run.
+jaw_check.png (the fitted camera's idea of where the jaw tip is, drawn into six pictures),
+top_check.png (the fitted arm drawn into six of the overhead camera's pictures) and candidate
+LeRobot calibration files. Nothing in setups/ changes until apply.py is run.
 """
 
 from __future__ import annotations
@@ -29,9 +32,9 @@ from _lerobot_io import (
     load_calibration,
     save_calibration,
 )
-from _planner import describe_sheet
-from _session import Session, relative
-from _solver import FitOptions, Solution, solve
+from _planner import describe_sheet, skeleton
+from _session import Session, relative, top_detections
+from _solver import FitOptions, FixedCameraFit, Solution, fit_fixed_camera, solve
 from kinematics import Kinematics, invert, model, pose_vector
 
 sys.path.insert(0, str(HERE.parent / "lego_box"))
@@ -52,6 +55,7 @@ def report(
     n_views: int,
     check: bool,
     pan_from_board: bool,
+    top: FixedCameraFit | str | None = None,
 ) -> str:
     kin, ref, m = solution.kinematics, solution.reference, solution.metrics
     lines = [
@@ -75,6 +79,7 @@ def report(
         f"  mounting against the CAD model: turned {np.degrees(np.linalg.norm(mount[:3])):.1f}°, shifted {np.linalg.norm(mount[3:]) * 1e3:.1f} mm"
     )
     lines.append(f"  corner reprojection after the fit: {solution.reprojection_rms_px:.2f} px RMS")
+    lines += ["", *top_camera_lines(top, ref)]
 
     lines += ["", "Joint directions (model angle against ticks)"]
     signs = "  ".join(f"{j} {'+' if s > 0 else '-'}" for j, s in zip(ARM_JOINTS, solution.signs))
@@ -161,6 +166,73 @@ def report(
             f"  If the sheet was laid square to the robot, the pan zero is off by {sheet['yaw_deg']:+.2f}° (--pan-from-board applies that)."
         )
     return "\n".join(lines)
+
+
+def top_camera_lines(top: FixedCameraFit | str | None, reference: Kinematics) -> list[str]:
+    """The report's words on the overhead camera. `top` is its fit, or why there is none."""
+    lines = ["Overhead camera"]
+    if not isinstance(top, FixedCameraFit):
+        lines.append(f"  not fitted: {top or 'the session has no overhead camera'}")
+        if reference.top_camera is not None:
+            lines.append("  the one in the setup's kinematics file is kept as it is")
+        return lines
+    camera = top.camera
+    K, T = camera.intrinsics.K, camera.T_base_camera
+    x, y, z = T[:3, 3] * 1e3
+    fov = np.degrees(2 * np.arctan(camera.intrinsics.size[0] / 2 / K[0, 0]))
+    down = np.degrees(np.arccos(np.clip(-T[2, 2], -1.0, 1.0)))
+    lines += [
+        f"  seen in {top.frames} pictures, {top.points} points of the sheet, {top.rms_px:.2f} px RMS",
+        f"  focal length {K[0, 0]:.0f} ± {top.focal_std_px:.0f} px ({fov:.0f}° wide). Image centre and lens distortion are not fitted:",
+        "    one view of a flat sheet cannot tell them from the camera's pose (centre of the image, no distortion).",
+        f"  position in the base frame: {x:+.0f} mm forward, {y:+.0f} mm left, {z:+.0f} mm up (± {top.position_std_mm:.0f} mm, along its line of sight)",
+        f"  looks {down:.1f}° off straight down, {top.tilt_deg:.1f}° off square to the sheet",
+        "  It is placed through the sheet: an error in where the arm's fit found the sheet moves it by as much.",
+    ]
+    if not top.focal_decided:
+        lines.append(
+            "  WARNING: the camera looks too squarely at the sheet to tell its focal length from its height:"
+            " tilt the camera, or prop the sheet up at an angle for one session."
+        )
+    if reference.top_camera is not None:
+        was = invert(reference.top_camera.T_base_camera) @ T
+        lines.append(
+            f"  against the setup's kinematics file: moved {np.linalg.norm(was[:3, 3]) * 1e3:.0f} mm,"
+            f" turned {np.degrees(np.linalg.norm(pose_vector(was)[:3])):.1f}°,"
+            f" focal length {K[0, 0] - reference.top_camera.intrinsics.K[0, 0]:+.0f} px"
+        )
+    return lines
+
+
+def top_check(kinematics: Kinematics, session: Session, path: Path) -> None:
+    """Six of the overhead camera's pictures with the fitted arm drawn into them: the joints from
+    the base to the tip of the fixed jaw, and the base frame's axes (x red, y green, 10 cm). This
+    involves no sheet at the moment of the picture: lines that lie on the arm in every picture say
+    that the overhead camera, the joint zeros and the pan zero agree."""
+    import cv2
+
+    camera = kinematics.top_camera
+    records = [r for r in session.records() if r.get("top") is not None]
+    tiles = []
+    for record in records[:: max(1, len(records) // 6)][:6]:
+        image = cv2.imread(str(session.folder / "images" / f"{record['name']}_top.png"))
+        if image is None:
+            continue
+        ticks = np.array([record["ticks"][j] for j in ARM_JOINTS], float)
+        joints, _ = skeleton(kinematics.joint_map.angles(ticks), kinematics.T_gripper_camera)
+        line = np.round(camera.pixels(joints)).astype(np.int32)
+        cv2.polylines(image, [line], False, (0, 255, 255), 2, cv2.LINE_AA)
+        for point in line[:-1]:
+            cv2.circle(image, tuple(point.tolist()), 4, (0, 255, 255), -1, cv2.LINE_AA)
+        cv2.drawMarker(image, tuple(line[-1].tolist()), (0, 0, 255), cv2.MARKER_CROSS, 22, 2)
+        axes = np.round(camera.pixels(np.array([[0, 0, 0], [0.1, 0, 0], [0, 0.1, 0.0]])))
+        origin = tuple(axes[0].astype(int).tolist())
+        cv2.line(image, origin, tuple(axes[1].astype(int).tolist()), (0, 0, 255), 2, cv2.LINE_AA)
+        cv2.line(image, origin, tuple(axes[2].astype(int).tolist()), (0, 200, 0), 2, cv2.LINE_AA)
+        cv2.putText(image, record["name"], (8, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
+        tiles.append(image)
+    if len(tiles) == 6:
+        cv2.imwrite(str(path), np.vstack([np.hstack(tiles[:3]), np.hstack(tiles[3:])]))
 
 
 def diagnostics(solution: Solution, names: list[str], path: Path) -> None:
@@ -294,7 +366,27 @@ def main() -> int:
     except ValueError as e:
         print(f"cannot solve: {e}")
         return 1
-    text = report(solution, cfg, board, sessions, len(views), args.check, args.pan_from_board)
+    # The overhead camera: it saw the sheet from one place all along (wiggle views included).
+    top: FixedCameraFit | str | None = None
+    seen, top_size = top_detections(sessions)
+    if seen:
+        try:
+            top = fit_fixed_camera(board, seen, top_size, solution.T_base_board, options)
+        except ValueError as e:
+            top = str(e)
+    if isinstance(top, FixedCameraFit):
+        top.camera.info = {
+            "sessions": [relative(s.folder) for s in sessions],
+            "frames": top.frames,
+            "reprojection_rms_px": round(top.rms_px, 3),
+            "focal_std_px": round(top.focal_std_px, 2),
+            "position_std_mm": round(top.position_std_mm, 2),
+            "fitted": "one focal length and the pose; image centre and distortion assumed",
+        }
+        solution.kinematics.top_camera = top.camera
+    else:
+        solution.kinematics.top_camera = reference.top_camera
+    text = report(solution, cfg, board, sessions, len(views), args.check, args.pan_from_board, top)
     if any(s.meta.get("sheet_shift_px") and s.meta["sheet_shift_px"] > 2.5 for s in sessions):
         text += "\n\nWARNING: the overhead camera saw the sheet move during collection. If it was bumped, these numbers are not to be trusted."
 
@@ -353,8 +445,11 @@ def main() -> int:
     jaw_check(
         solution.kinematics, first, [v.name for v in first.views(skip)], folder / "jaw_check.png"
     )
+    if isinstance(top, FixedCameraFit):
+        top_check(solution.kinematics, first, folder / "top_check.png")
     print(
-        f"\nwritten: {relative(folder / 'report.txt')}, solution.json, diagnostics.png, jaw_check.png, candidate/"
+        f"\nwritten: {relative(folder / 'report.txt')}, solution.json, diagnostics.png, jaw_check.png,"
+        f"{' top_check.png,' if isinstance(top, FixedCameraFit) else ''} candidate/"
     )
     print(f"to use it:  python shared/robot_calibration/apply.py {relative(folder)}")
     return 0

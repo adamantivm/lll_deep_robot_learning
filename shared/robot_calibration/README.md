@@ -2,7 +2,8 @@
 
 Makes forward kinematics of an SO-101 follower match where its gripper really is, using a printed
 sheet on the table and the wrist camera. It can calibrate an arm, or check an arm's present
-calibration and say how far off the tool point is.
+calibration and say how far off the tool point is. Along the way it places the setup's overhead
+camera in the robot's base frame.
 
 Why: LeRobot's zero for a joint is the middle of the range that was swept by hand when the arm was
 calibrated. Nothing ties that to the robot model, so "elbow_flex = 30°" is a different pose on every
@@ -11,7 +12,8 @@ arm, and forward kinematics is off by centimetres.
 ## What you get
 
 - `setups/<setup>/calibration/kinematics/<id>.json`: for each joint the tick at which it is at the
-  model's zero, plus the wrist camera's intrinsics and where it sits on the gripper.
+  model's zero, plus the wrist camera's intrinsics and where it sits on the gripper, and (where
+  the setup has one) the overhead camera's focal length and its pose in the base frame.
 - A report: how far the tool point is from where the present calibration says, before and after.
 - Candidate LeRobot calibration files whose zeros are the measured ones (optional to use, see below).
 
@@ -28,6 +30,9 @@ kin = Kinematics.for_setup(load_config("jon_desk"))
 # ticks: raw Present_Position of the five arm joints. Metres; base frame x forward, y left, z up.
 T_base_gripper = kin.gripper_pose(ticks)
 tool_point = kin.tcp(ticks)
+# The overhead camera, once calibrated (None before): base-frame points -> its pixels.
+pixel = kin.top_camera.pixels(tool_point)
+T_base_top = kin.top_camera.T_base_camera
 ```
 
 ## Steps
@@ -54,7 +59,8 @@ An arm that was calibrated elsewhere and has no LeRobot file in the repo: `probe
 `python shared/robot_calibration/compare.py` reads every setup that has a kinematics file and
 says how alike the arms are, for data that is shared between them: how far each arm's gripper
 really is from where the simple model (LeRobot degrees as model angles) puts it, how far apart two
-arms' grippers are at the same joint values, and how differently their wrist cameras sit and see.
+arms' grippers are at the same joint values, how differently their wrist cameras sit and see, and
+where each setup's overhead camera sits and looks relative to its robot.
 It prints a short table and draws `outputs/robot_calibration/compare/comparison.png`. To take
 part, calibrate your arm and commit its kinematics file.
 
@@ -122,6 +128,16 @@ Keep the space the script prints clear, and take the leader arm, cables and cups
   controller sagging under load, not a calibration error, and is often the larger number.
 - **Sheet as found**: if you laid the sheet square to the robot, its "turned" value is how far the
   pan zero is off. `solve.py --pan-from-board` uses the sheet for the pan zero.
+- **Overhead camera**: its focal length and where it is in the base frame, from what it saw of
+  the sheet during the session. It only ever sees the sheet from one place, and one view of a flat
+  sheet does not make a whole camera calibration: seen at a slant (jon_desk: 27°) it decides one
+  focal length and the pose, to about 1 % and 5 mm; the image centre and the lens distortion are
+  taken as the middle of the picture and none. A camera that looks squarely down at the sheet
+  cannot tell a longer lens from a greater height, and the report says so. The pose goes through
+  the sheet, so it is as good as the arm's fit of where the sheet lay, and it turns with the pan
+  zero like everything else in the base frame. Move the camera and it has to be solved again.
+  `top_check.png` is the check: six overhead pictures with the fitted arm drawn in, base to jaw tip.
+  The lines lie on the arm when the camera, the zeros and the pan zero agree.
 
 Pan and wrist-roll zeros are not fitted: no such data can tell a wrong pan zero from a turned sheet,
 or a wrong roll zero from a camera turned in its mount.
@@ -164,4 +180,5 @@ Sessions and previews are written to `outputs/robot_calibration/<setup>/` (not i
 - The zeros are effective values for the poses that were visited: link flex and gear play are folded
   into them. Calibrate over poses like the ones the task uses.
 - The leader arm is not calibrated by this (it has no camera).
-- The overhead camera is only used to notice a bumped sheet; its own pose is not calibrated yet.
+- The overhead camera's image centre and lens distortion are not calibrated (see above): that
+  would take pictures of the sheet held at several angles in front of it.
