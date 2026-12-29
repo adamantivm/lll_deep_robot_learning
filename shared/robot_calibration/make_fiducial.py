@@ -4,7 +4,8 @@
 
 The sheet in shared/robot_calibration/fiducial/ is tracked so that everybody prints the same one;
 run this again only to change the board. Print it at 100 % (actual size) on US-letter paper, then
-measure the board with a ruler: the tools ask for the measured size.
+measure the board with a ruler: the tools ask for the measured size. Page 2 is a spacer to cut out:
+it sets the sheet at a known distance in front of the robot's base, square to it and centred.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from _board import (
     Detector,
     page_image,
     save_sheet,
+    spacer_length_mm,
 )
 
 REPO_ROOT = HERE.parents[1]
@@ -71,6 +73,9 @@ def main() -> int:
     )
     print(
         f"size    : {spec.width_mm:g} x {spec.height_mm:g} mm; margins side {margins[0]:g}, top {margins[1]:g}, bottom {margins[2]:g} mm"
+    )
+    print(
+        f"spacer  : page 2, {spacer_length_mm(spec):.2f} mm from the sheet's ruler to the runners under the base"
     )
     print(f"pdf     : {pdf}")
     print(f"spec    : {description}")

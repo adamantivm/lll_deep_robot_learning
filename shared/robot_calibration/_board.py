@@ -1,5 +1,6 @@
 """The calibration target: a ChArUco board (a chessboard with an ArUco marker in every white square)
 on a US-letter sheet. One geometry description feeds the PDF, the test renderer and the detector.
+A second page is a spacer to cut out: it puts the sheet at a known place in front of the robot.
 
 Board frame, in metres: origin at the outer corner of the board that is top-left on the printed page,
 x to the right, y down the page (towards the edge marked ROBOT SIDE), z into the table.
@@ -26,6 +27,71 @@ DEFAULT_SPEC_NAME = "charuco_5x7_35mm_letter"  # the tracked sheet in fiducial/
 # CharucoDetector reports chessboard corners half a pixel right and down of the pixel-centre
 # convention; its marker corners are already pixel centres (measured; pinned by tests/test_board.py).
 _CHESSBOARD_OFFSET_PX = 0.5
+
+
+# ---- the robot's base, as far as placing the sheet goes
+#
+# From base_so101_v2.stl of the MuJoCo Menagerie SO101 (Apache-2.0), in the base frame of
+# so101_calib.xml, millimetres: x forward, y left. The base plate does NOT lie on the table: it
+# stands 2.4 mm above it on runners 3 mm wide, so a sheet of paper slides under the plate and
+# stops at the runners. Runners: (y of the centre line, x of the rear end, x of the front end,
+# width), the left half; the right half mirrors it. Their ends are rounded.
+BASE_RUNNERS_MM = (
+    (15.875, -20.0, 50.8, 3.0),
+    (23.81, 55.5, 64.34, 3.0),
+    (31.75, -16.4, 64.34, 3.0),
+    (39.69, -20.0, 50.8, 3.0),
+    (47.62, 0.7, 37.0, 3.0),
+    (54.76, 13.7, 24.7, 1.4),
+)
+RUNNER_FRONT_MM = 64.34  # where the four foremost runners end: what a sheet's edge runs into
+PLATE_FRONT_MM = 64.6  # the front of the base as seen from above (the planner's BASE_FRONT_X)
+# The plate as seen from above, left half (y >= 0), from the rear to the notch between the feet.
+BASE_OUTLINE_MM = (
+    (-22.4, 0.0),
+    (-22.4, 41.3),
+    (-20.4, 43.3),
+    (-6.3, 43.3),
+    (14.5, 55.4),
+    (23.9, 55.4),
+    (25.2, 54.9),
+    (63.7, 32.6),
+    (64.6, 30.8),
+    (64.6, 24.8),
+    (63.4, 22.7),
+    (42.2, 10.6),
+    (21.4, 10.5),
+    (19.4, 9.2),
+    (13.9, 9.2),
+    (7.6, 13.9),
+    (5.0, 14.2),
+    (2.7, 12.5),
+    (2.0, 10.6),
+    (2.0, 0.0),
+)
+
+# ---- the spacer (page 2): a strip between the sheet and the robot
+#
+# Its far edge is cut along a printed line and laid on the target sheet at the ends of the short
+# ticks of the ROBOT SIDE ruler, which are printed with the board, so neither sheet's paper edge
+# (which a printer places a millimetre or two off) is involved. Its near edge is pushed against the
+# ends of the four foremost runners; a tab between the two innermost runners centres it.
+RULER_GAP_MM = 1.5  # from the board's robot-side edge to where the ruler's ticks begin
+SHORT_TICK_MM = 1.5  # the ruler's shortest ticks: the spacer's far edge lies at their ends
+SPACER_GAP_MM = 50.0  # the gap between base and sheet that the spacer sets (collect.py's default)
+SPACER_TOP_ON_PAGE_MM = 22.0  # the line to cut along, from the top of page 2
+TAB_HALF_WIDTH_MM = 14.0  # the innermost runners' inner faces are 14.375 mm off the centre line
+TAB_LENGTH_MM = 45.0  # reaches 31 mm in between the innermost runners
+TAB_TAPER_MM = (8.0, 4.0)  # the tab's end narrows over this length, by this much on each side
+
+
+def spacer_length_mm(spec: BoardSpec) -> float:
+    """From the spacer's far edge (on the ruler) to its near edge (against the runners): what
+    leaves SPACER_GAP_MM between the front of the base plate and the nominal ROBOT SIDE paper edge,
+    the gap that _planner.sheet_pose speaks of."""
+    board_edge_to_paper_edge = LETTER_MM[1] - BOARD_ORIGIN_ON_PAGE_MM[1] - spec.height_mm
+    board_edge_to_plate = board_edge_to_paper_edge + SPACER_GAP_MM
+    return board_edge_to_plate + (PLATE_FRONT_MM - RUNNER_FRONT_MM) - RULER_GAP_MM - SHORT_TICK_MM
 
 
 @dataclass(frozen=True)
@@ -319,9 +385,9 @@ def page_figure(board: Board):
     )
 
     # Robot side: a ruler centred on the board, to centre the sheet on the robot's base.
-    top = oy + s.height_mm + 1.5
+    top = oy + s.height_mm + RULER_GAP_MM
     for mm in range(-60, 61):
-        length = 3.5 if mm % 10 == 0 else 2.5 if mm % 5 == 0 else 1.5
+        length = 3.5 if mm % 10 == 0 else 2.5 if mm % 5 == 0 else SHORT_TICK_MM
         line(centre_x + mm, top, centre_x + mm, top + (7.0 if mm == 0 else length), 0.15)
         if mm % 10 == 0 and mm != 0:
             text(centre_x + mm, top + 5.0, str(abs(mm)), 5)
@@ -342,28 +408,155 @@ def page_figure(board: Board):
     return fig
 
 
+def spacer_cut_mm(spec: BoardSpec) -> np.ndarray:
+    """(n, 2) the spacer's near edge on page 2, from the left paper edge to the right one: straight,
+    with the tab in the middle. Page millimetres, y down (towards the robot)."""
+    centre = LETTER_MM[0] / 2
+    edge = SPACER_TOP_ON_PAGE_MM + spacer_length_mm(spec)
+    half, (taper, narrow) = TAB_HALF_WIDTH_MM, TAB_TAPER_MM
+    down = [
+        (-half, edge),
+        (-half, edge + TAB_LENGTH_MM - taper),
+        (-half + narrow, edge + TAB_LENGTH_MM),
+    ]
+    up = [(-x, y) for x, y in reversed(down)]
+    return np.array([(0.0, edge), *[(centre + x, y) for x, y in down + up], (LETTER_MM[0], edge)])
+
+
+def spacer_figure(board: Board):
+    """Page 2: the spacer to cut out, with the base drawn where it comes to stand."""
+    from matplotlib.figure import Figure
+    from matplotlib.patches import FancyBboxPatch, Polygon
+
+    s = board.spec
+    page_w, page_h = LETTER_MM
+    fig = Figure(figsize=(page_w / 25.4, page_h / 25.4))
+    ax = fig.add_axes((0, 0, 1, 1))
+    ax.set_xlim(0, page_w)
+    ax.set_ylim(page_h, 0)
+    ax.axis("off")
+    points_per_mm = 72 / 25.4
+    centre_x = page_w / 2
+    top = SPACER_TOP_ON_PAGE_MM
+    edge = top + spacer_length_mm(s)
+
+    def line(xs, ys, width_mm=0.2, **kwargs):
+        ax.plot(xs, ys, color="black", lw=width_mm * points_per_mm, solid_capstyle="butt", **kwargs)
+
+    def text(x, y, string, size, **kwargs):
+        kwargs = {"ha": "center", "va": "center", "color": "black", **kwargs}
+        ax.text(x, y, string, fontsize=size, **kwargs)
+
+    # The base where it comes to stand, drawn first so that the cut lines lie on top of it. Base
+    # frame to page: forward is up the page, the robot's left is the page's left.
+    def on_page(x_forward, y_left):
+        return centre_x - y_left, edge + RUNNER_FRONT_MM - x_forward
+
+    half = [on_page(x, y) for x, y in BASE_OUTLINE_MM]
+    other = [on_page(x, -y) for x, y in reversed(BASE_OUTLINE_MM)]
+    ax.add_patch(
+        Polygon(half + other, closed=True, fill=False, ec="0.45", lw=0.25 * points_per_mm, ls="--")
+    )
+    for y_left, rear, front, width in BASE_RUNNERS_MM:
+        for side in (1, -1):
+            x0, y0 = on_page(front, side * y_left + width / 2)
+            ax.add_patch(
+                FancyBboxPatch(
+                    (x0, y0),
+                    width,
+                    front - rear,
+                    boxstyle=f"round,pad=0,rounding_size={width / 2 - 0.01}",
+                    fc="0.78",
+                    ec="none",
+                )
+            )
+
+    # The far edge: cut here; it goes onto the target sheet's ruler.
+    line([0, page_w], [top, top], 0.3)
+    for mm in range(-60, 61):
+        length = 3.5 if mm % 10 == 0 else 2.5 if mm % 5 == 0 else SHORT_TICK_MM
+        x = centre_x + mm
+        line([x, x], [top, top + (7.0 if mm == 0 else length)], 0.15)
+        if mm % 10 == 0 and mm != 0:
+            text(x, top + 5.0, str(abs(mm)), 5)
+    text(
+        centre_x,
+        top - 4.0,
+        "✂  CUT ALONG THIS LINE (the paper above it is not needed)  ✂",
+        7,
+    )
+    # The near edge with its tab: cut here; it goes against the robot.
+    cut = spacer_cut_mm(s)
+    line(cut[:, 0], cut[:, 1], 0.3, solid_joinstyle="miter")
+    text(
+        centre_x + 62,
+        edge - 3.0,
+        "✂  CUT ALONG THIS LINE, AROUND THE TAB  ✂",
+        7,
+    )
+    text(centre_x, edge + TAB_LENGTH_MM / 2 - 3, "TAB", 7)
+
+    steps = [
+        f"SO-101 calibration target v{s.version}, page 2: SPACER. It sets the sheet {SPACER_GAP_MM:g} mm in front of the base, square and centred.",
+        "Print at 100 % (actual size), like page 1.",
+        "1.  CHECK FIRST: stand the robot on the drawing below. The runners under its base must land on the grey bars.",
+        "2.  Cut along the two heavy lines. Keep the strip between them, with its tab.",
+        "3.  Lay the strip on the target sheet, over its ROBOT SIDE margin: this strip's top edge at the ENDS OF THE",
+        "     SHORT TICKS of the sheet's ruler, its own ticks in line with the sheet's, centre mark on centre mark. Tape it.",
+        "4.  Slide the tab under the front of the base, between the two inner runners, until the edge touches",
+        "     the ends of the four front runners. Tape the sheet to the table.",
+    ]
+    for row, string in enumerate(steps):
+        text(
+            12.0,
+            top + 14.0 + 4.6 * row,
+            string,
+            7 if row else 8,
+            ha="left",
+            weight="bold" if row == 0 else "normal",
+        )
+    text(
+        centre_x,
+        edge + RUNNER_FRONT_MM + 30.0,
+        "THE ROBOT'S BASE, SEEN FROM ABOVE (this part is cut away)\n"
+        "grey bars: the runners it stands on  ·  dashed: the base plate, 2.4 mm above the table",
+        6.5,
+    )
+    return fig
+
+
 def save_sheet(board: Board, folder: Path) -> tuple[Path, Path]:
-    """Write <name>.pdf and <name>.json into folder."""
+    """Write <name>.pdf (the target, then the spacer) and <name>.json into folder."""
+    from matplotlib.backends.backend_pdf import PdfPages
+
     folder.mkdir(parents=True, exist_ok=True)
     pdf = folder / f"{board.spec.name}.pdf"
-    page_figure(board).savefig(
-        pdf, format="pdf", metadata={"Title": board.spec.name, "CreationDate": None}
-    )
+    with PdfPages(pdf, metadata={"Title": board.spec.name, "CreationDate": None}) as pages:
+        pages.savefig(page_figure(board))
+        pages.savefig(spacer_figure(board))
     spec = folder / f"{board.spec.name}.json"
     layout = {
         "page_mm": LETTER_MM,
         "board_origin_on_page_mm": BOARD_ORIGIN_ON_PAGE_MM,
         "hover_targets_board_mm": (board.hover_targets[:, :2] / board.spec.scale * 1e3).tolist(),
+        "spacer": {
+            "gap_mm": SPACER_GAP_MM,
+            "length_mm": round(spacer_length_mm(board.spec), 3),
+            "board_edge_to_runner_ends_mm": round(
+                spacer_length_mm(board.spec) + RULER_GAP_MM + SHORT_TICK_MM, 3
+            ),
+        },
     }
     spec.write_text(json.dumps({"board": board.spec.to_json(), "layout": layout}, indent=2) + "\n")
     return pdf, spec
 
 
-def page_image(board: Board, dpi: int = 150) -> np.ndarray:
-    """The sheet rendered by matplotlib (same drawing as the PDF), as a grey image."""
+def page_image(board: Board, dpi: int = 150, spacer: bool = False) -> np.ndarray:
+    """The sheet (or its spacer page) rendered by matplotlib (same drawing as the PDF), as a grey
+    image."""
     from matplotlib.backends.backend_agg import FigureCanvasAgg
 
-    canvas = FigureCanvasAgg(page_figure(board))
+    canvas = FigureCanvasAgg(spacer_figure(board) if spacer else page_figure(board))
     canvas.figure.set_dpi(dpi)
     canvas.draw()
     return cv2.cvtColor(np.asarray(canvas.buffer_rgba()), cv2.COLOR_RGBA2GRAY)

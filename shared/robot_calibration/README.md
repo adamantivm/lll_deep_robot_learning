@@ -40,8 +40,12 @@ T_base_top = kin.top_camera.T_base_camera
 1. **Print** `fiducial/charuco_5x7_35mm_letter.pdf` on US-letter paper at 100 % (no "fit to page").
    Measure the board between the outer edges of its squares; it should be 175.0 x 245.0 mm.
 2. **Place** it flat on the table the robot stands on, taped down, the edge marked ROBOT SIDE towards
-   the robot and about 5 cm in front of the base, centre mark on the robot's centre line. It need not
-   be exact: the sheet's position is measured too.
+   the robot and 5 cm in front of the base, centre mark on the robot's centre line. Page 2 of the
+   PDF is a spacer that does this for you: cut it out along its two heavy lines, tape its top edge
+   onto the sheet's ROBOT SIDE ruler (edge at the ends of the short ticks, ticks in line), and
+   slide its tab under the front of the base until the edge meets the runners the base stands on.
+   The sheet's position is measured too, so by eye is good enough for the joint zeros; the spacer
+   is what makes the sheet square to the robot, which `solve.py --pan-from-board` relies on.
 3. **Look** (never moves anything): `python shared/robot_calibration/probe.py --setup <setup>`.
    The overhead camera should report the target; the wrist camera of a folded arm looks at the ceiling.
 4. **Collect** (moves the arm; run it yourself in a terminal):

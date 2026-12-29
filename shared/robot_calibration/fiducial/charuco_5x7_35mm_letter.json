@@ -31,6 +31,11 @@
         185.225,
         122.5
       ]
-    ]
+    ],
+    "spacer": {
+      "gap_mm": 50.0,
+      "length_mm": 69.66,
+      "board_edge_to_runner_ends_mm": 72.66
+    }
   }
 }

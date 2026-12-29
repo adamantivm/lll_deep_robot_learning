@@ -5,8 +5,16 @@ import cv2
 import numpy as np
 import pytest
 from _board import (
+    BASE_OUTLINE_MM,
+    BASE_RUNNERS_MM,
     BOARD_ORIGIN_ON_PAGE_MM,
     DEFAULT_SPEC_NAME,
+    LETTER_MM,
+    PLATE_FRONT_MM,
+    RUNNER_FRONT_MM,
+    SPACER_GAP_MM,
+    SPACER_TOP_ON_PAGE_MM,
+    TAB_HALF_WIDTH_MM,
     Board,
     BoardSpec,
     Detector,
@@ -14,6 +22,8 @@ from _board import (
     page_image,
     render,
     save_sheet,
+    spacer_cut_mm,
+    spacer_length_mm,
 )
 from _session import DEFAULT_BOARD
 
@@ -79,6 +89,7 @@ def test_printed_sheet_matches_the_board(board, tmp_path):
     pdf, description = save_sheet(board, tmp_path)
     data = pdf.read_bytes()
     assert re.search(rb"/MediaBox\s*\[\s*0\s+0\s+612\s+792\s*\]", data), "not US-letter"
+    assert len(re.findall(rb"/Type\s*/Page\b", data)) == 2, "the target, then the spacer"
     assert b"/Subtype /Image" not in data, "the sheet must stay vector"
     assert load_spec(description) == board.spec
 
@@ -90,6 +101,46 @@ def test_tracked_sheet_is_the_default_board():
     layout = json.loads(DEFAULT_BOARD.read_text())["layout"]
     assert np.allclose(layout["hover_targets_board_mm"], Board().hover_targets[:, :2] * 1e3)
     assert DEFAULT_BOARD.with_suffix(".pdf").is_file()
+    assert layout["spacer"]["length_mm"] == round(spacer_length_mm(BoardSpec()), 3)
+    pages = re.findall(rb"/Type\s*/Page\b", DEFAULT_BOARD.with_suffix(".pdf").read_bytes())
+    assert len(pages) == 2, "the tracked PDF has no spacer page"
+
+
+def test_spacer_puts_the_sheet_where_the_planner_expects_it(board):
+    """Taped to the ruler and pushed against the runners, the spacer leaves the default gap
+    between the base and the sheet's paper edge, with the sheet centred and square."""
+    from _planner import BASE_FRONT_X, describe_sheet, sheet_pose
+
+    assert abs(PLATE_FRONT_MM - BASE_FRONT_X * 1e3) < 1e-9
+    spec = board.spec
+    # Along the robot's x axis, from the base frame's origin: the runner ends, the spacer, then
+    # the 3 mm of ruler between the spacer's far edge and the board.
+    board_edge_x = RUNNER_FRONT_MM + spacer_length_mm(spec) + 3.0
+    paper_edge_x = board_edge_x - (LETTER_MM[1] - BOARD_ORIGIN_ON_PAGE_MM[1] - spec.height_mm)
+    assert abs(paper_edge_x - PLATE_FRONT_MM - SPACER_GAP_MM) < 1e-9
+    found = describe_sheet(board, sheet_pose(board, SPACER_GAP_MM * 1e-3))
+    assert abs(found["gap_mm"] - 50.0) < 1e-6 and abs(found["lateral_mm"]) < 1e-9
+    # the board's robot-side edge, in the base frame, is where the spacer puts it
+    T = sheet_pose(board, SPACER_GAP_MM * 1e-3)
+    near = T @ np.array([spec.width_mm / 2e3, spec.height_mm / 1e3, 0, 1.0])
+    assert np.allclose(near[:3], [board_edge_x * 1e-3, 0, 0], atol=1e-9)
+
+
+def test_spacer_fits_the_base_and_the_page(board):
+    cut = spacer_cut_mm(board.spec)
+    edge = SPACER_TOP_ON_PAGE_MM + spacer_length_mm(board.spec)
+    assert np.allclose(cut[[0, -1]], [[0, edge], [LETTER_MM[0], edge]])
+    assert np.allclose(cut[:, 0] + cut[::-1, 0], LETTER_MM[0]), "symmetric about the centre mark"
+    assert cut[:, 1].max() < LETTER_MM[1] - 10 and SPACER_TOP_ON_PAGE_MM > 10, "printable"
+    # The tab passes between the innermost runners with a little play, and nothing else that
+    # touches the table is in the strip's way before the four front runners are.
+    inner = min(y - width / 2 for y, _rear, _front, width in BASE_RUNNERS_MM)
+    assert 0.2 < inner - TAB_HALF_WIDTH_MM < 0.6
+    stops = [y for y, _rear, front, _width in BASE_RUNNERS_MM if front == RUNNER_FRONT_MM]
+    assert len(stops) == 2 and max(f for _y, _r, f, _w in BASE_RUNNERS_MM) == RUNNER_FRONT_MM
+    assert max(x for x, _y in BASE_OUTLINE_MM) == PLATE_FRONT_MM
+    # the drawing of the base (all of it cut away) is on the page
+    assert edge + RUNNER_FRONT_MM - min(x for x, _y in BASE_OUTLINE_MM) < LETTER_MM[1] - 10
 
 
 def test_measured_print_scale_moves_the_points():
