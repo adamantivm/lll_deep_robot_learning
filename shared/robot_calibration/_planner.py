@@ -12,7 +12,7 @@ import itertools
 from dataclasses import dataclass, field
 
 import numpy as np
-from _board import BOARD_ORIGIN_ON_PAGE_MM, LETTER_MM, Board, Detection, predict_detection
+from _board import RUNNER_FRONT_MM, Board, Detection, predict_detection
 from _lerobot_io import ARM_JOINTS
 from kinematics import CameraIntrinsics, Kinematics, fk, invert, model, mujoco_model
 
@@ -34,45 +34,46 @@ OTHER_PAIRS = (
 LOOK_DOWN_RANGES_DEG = np.array([[-45, 45], [-100, 60], [-95, 95], [-30, 100], [-170, 170]], float)
 
 
+def _robot_edge(board: Board) -> np.ndarray:
+    """The middle of the target's edge towards the robot, in the board frame, metres."""
+    return np.array([board.spec.width_mm / 2, board.robot_edge_mm, 0.0]) * 1e-3 * board.scale3
+
+
 def sheet_pose(
     board: Board,
-    gap: float = 0.05,
+    gap: float | None = None,
     lateral: float = 0.0,
     yaw_deg: float = 0.0,
     table_z: float = 0.0,
 ) -> np.ndarray:
-    """T_base_board for a sheet lying in front of the robot the way the README asks for it.
+    """T_base_board for a target lying in front of the robot the way the README asks for it.
 
-    gap: from the front edge of the base to the sheet's ROBOT SIDE edge. lateral: sheet centre to
-    the robot's left of its centre line. yaw_deg: sheet turned anticlockwise seen from above.
+    gap: from the ends of the runners under the front of the base to the middle of the target's
+    edge towards the robot; None = as it is meant to lie (touching, for the two-page target).
+    lateral: that point to the robot's left of its centre line. yaw_deg: the target turned
+    anticlockwise seen from above, about that point.
     The board frame has x to the robot's right, y towards the robot and z into the table.
     """
-    spec = board.spec
-    width, height = np.array([spec.width_mm, spec.height_mm]) * spec.scale * 1e-3
-    robot_side_margin = (LETTER_MM[1] - BOARD_ORIGIN_ON_PAGE_MM[1] - spec.height_mm) * 1e-3
-    centre = np.array([BASE_FRONT_X + gap + robot_side_margin + height / 2, lateral, table_z])
+    gap = board.default_gap_mm * 1e-3 if gap is None else gap
     yaw = np.radians(yaw_deg)
     turn = np.array([[np.cos(yaw), -np.sin(yaw), 0], [np.sin(yaw), np.cos(yaw), 0], [0, 0, 1.0]])
     R = turn @ np.array([[0.0, -1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, -1.0]])
     T = np.eye(4)
     T[:3, :3] = R
-    T[:3, 3] = centre - R @ np.array([width / 2, height / 2, 0.0])
+    T[:3, 3] = np.array([RUNNER_FRONT_MM * 1e-3 + gap, lateral, table_z]) - R @ _robot_edge(board)
     return T
 
 
 def describe_sheet(board: Board, T_base_board: np.ndarray) -> dict:
-    """Where a sheet lies, in the words of sheet_pose: gap, lateral offset, yaw, height and tilt."""
-    spec = board.spec
-    width, height = np.array([spec.width_mm, spec.height_mm]) * spec.scale * 1e-3
+    """Where a target lies, in the words of sheet_pose: gap, lateral offset, yaw, height and tilt."""
     R = T_base_board[:3, :3]
-    centre = T_base_board[:3, 3] + R @ np.array([width / 2, height / 2, 0.0])
-    away = -R[:, 1]  # the sheet's "away from the robot" direction
-    robot_side_margin = (LETTER_MM[1] - BOARD_ORIGIN_ON_PAGE_MM[1] - spec.height_mm) * 1e-3
+    edge = T_base_board[:3, 3] + R @ _robot_edge(board)
+    away = -R[:, 1]  # the target's "away from the robot" direction
     return {
-        "gap_mm": float((centre[0] - height / 2 - robot_side_margin - BASE_FRONT_X) * 1e3),
-        "lateral_mm": float(centre[1] * 1e3),
+        "gap_mm": float(edge[0] * 1e3 - RUNNER_FRONT_MM),
+        "lateral_mm": float(edge[1] * 1e3),
         "yaw_deg": float(np.degrees(np.arctan2(away[1], away[0]))),
-        "height_mm": float(centre[2] * 1e3),
+        "height_mm": float(edge[2] * 1e3),
         "tilt_deg": float(np.degrees(np.arccos(np.clip(-R[2, 2], -1, 1)))),
     }
 
@@ -431,8 +432,7 @@ def render_plan(planner: Planner, rest_q, legs: list[Leg], folder, title: str) -
     from matplotlib.figure import Figure
 
     folder.mkdir(parents=True, exist_ok=True)
-    spec = planner.board.spec
-    size = np.array([spec.width_mm, spec.height_mm, 0.0]) * 1e-3 * np.array([*spec.scale, 1.0])
+    size = np.array([*planner.board.size_mm, 0.0]) * 1e-3 * planner.board.scale3
     corners = np.array(
         [[0, 0, 0], [size[0], 0, 0], [size[0], size[1], 0], [0, size[1], 0], [0, 0, 0]]
     )

@@ -156,11 +156,25 @@ def report(
         "",
         "Sheet as found",
         (
-            f"  ROBOT SIDE edge {sheet['gap_mm']:.0f} mm in front of the base, "
-            f"centre {sheet['lateral_mm']:+.1f} mm to the robot's left, turned {sheet['yaw_deg']:+.2f}°, "
+            f"  ROBOT SIDE edge {sheet['gap_mm']:.1f} mm in front of the runners under the base, "
+            f"its middle {sheet['lateral_mm']:+.1f} mm to the robot's left, turned {sheet['yaw_deg']:+.2f}°, "
             f"{sheet['height_mm']:+.1f} mm above the base's underside, tilted {sheet['tilt_deg']:.2f}°"
         ),
     ]
+    if board.two_pages and solution.page_views:
+        (dx, dy, angle), std = board.page_offset, solution.page_std
+        lines.append(
+            f"  FAR page (1) against the NEAR one (2), from where the X marks put it: "
+            f"{dx * 1e3:+.2f} mm to the right, {dy * 1e3:+.2f} mm towards the robot, turned "
+            f"{np.degrees(angle):+.3f}° clockwise seen from above "
+            f"(±{std[0] * 1e3:.2f} mm, ±{std[1] * 1e3:.2f} mm, ±{np.degrees(std[2]):.3f}°; "
+            f"from {solution.page_views} pictures that show both pages)"
+        )
+    elif board.two_pages:
+        lines.append(
+            "  FAR page (1) against the NEAR one (2): not measured, too few pictures show enough of "
+            "both pages. They are taken to lie as the X marks put them."
+        )
     if not pan_from_board:
         lines.append(
             f"  If the sheet was laid square to the robot, the pan zero is off by {sheet['yaw_deg']:+.2f}° (--pan-from-board applies that)."
@@ -366,6 +380,7 @@ def main() -> int:
     except ValueError as e:
         print(f"cannot solve: {e}")
         return 1
+    board = solution.board  # the two pages as the pictures show them to lie
     # The overhead camera: it saw the sheet from one place all along (wiggle views included).
     top: FixedCameraFit | str | None = None
     seen, top_size = top_detections(sessions)
@@ -429,6 +444,14 @@ def main() -> int:
             {
                 "kinematics": solution.kinematics.to_json(),
                 "T_base_board": np.round(solution.T_base_board, 9).tolist(),
+                "page_offset": {
+                    "what": "the FAR page against the NEAR one, from where the alignment marks "
+                    "put it: dx, dy in metres (board frame), angle in radians, about the middle "
+                    "of the joint line",
+                    "value": np.round(board.page_offset, 7).tolist(),
+                    "std": np.round(solution.page_std, 7).tolist(),
+                    "pictures": solution.page_views,
+                },
                 "zero_offsets_deg": dict(
                     zip(ARM_JOINTS, solution.zero_offsets_deg.round(4).tolist())
                 ),

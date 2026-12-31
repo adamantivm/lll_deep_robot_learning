@@ -22,7 +22,7 @@ from dataclasses import dataclass, field, replace
 
 import cv2
 import numpy as np
-from _board import Board, Detection
+from _board import Board, Detection, compose_offsets, move_points
 from kinematics import (
     ARM_JOINTS,
     CameraIntrinsics,
@@ -61,6 +61,13 @@ class FitOptions:
     huber: float = 2.5  # residuals beyond this many sigmas count linearly
     max_iterations: int = 60
     min_points: int = 6  # a view with fewer points than this is left out
+    # The two pages of the target are joined by hand: where the FAR page really lies against the
+    # NEAR one is measured from the pictures that show both (fit_page_offset), gently held to
+    # where the alignment marks put it.
+    fit_pages: bool = True
+    sigma_page_m: float = 0.005
+    sigma_page_deg: float = 1.5
+    min_page_points: int = 8  # points of each page that such a picture must show
 
 
 @dataclass
@@ -111,6 +118,15 @@ def view_points(
     return np.concatenate(points), np.concatenate(pixels), len(detection.ids)
 
 
+def on_far_page(board: Board, detection: Detection, markers: bool = True) -> np.ndarray:
+    """For the points of view_points, in that order: whether each lies on the target's FAR page."""
+    far = [board.corner_far[detection.ids]]
+    if markers and len(detection.marker_ids):
+        rows = np.searchsorted(board.marker_ids, detection.marker_ids)
+        far.append(np.repeat(board.marker_far[rows], 4))
+    return np.concatenate(far)
+
+
 def calibrate_intrinsics(
     board: Board,
     views: list[View],
@@ -118,21 +134,35 @@ def calibrate_intrinsics(
     lens: str = "k2",
     min_corners: int = 8,
     start: CameraIntrinsics | None = None,
+    pages_apart: bool = True,
 ) -> tuple[CameraIntrinsics, float, int]:
     """Camera matrix and distortion from the images alone (no robot involved).
+
+    pages_apart: each page of the target is taken as a flat target of its own, so that the lens
+    does not depend on how exactly the pages were joined. False once that is known: a view of
+    both pages then counts as one view of one larger target, which says more.
 
     lens: "k2" = k1 k2 p1 p2, "k3" adds k3, "rational" adds k3..k6.
     Returns the intrinsics, the RMS reprojection error in pixels and the number of views used.
     """
-    usable = [v.detection for v in views if len(v.detection) >= min_corners]
+    usable, object_points, image_points = [], [], []
+    for view in views:
+        ids, corners = view.detection.ids, view.detection.corners
+        seen = False
+        far = board.corner_far[ids]
+        for on_page in (far, ~far) if pages_apart else (np.ones(len(ids), bool),):
+            if on_page.sum() >= min_corners:
+                object_points.append(board.corner_points[ids[on_page]].astype(np.float32))
+                image_points.append(corners[on_page].astype(np.float32))
+                seen = True
+        usable += [view] if seen else []
     start = start or CameraIntrinsics.nominal(size)
     if len(usable) < 4:
         return start, float("nan"), len(usable)
-    object_points = [board.corner_points[d.ids].astype(np.float32) for d in usable]
-    image_points = [d.corners.astype(np.float32) for d in usable]
+    used_views = len(usable)
     flags = cv2.CALIB_USE_INTRINSIC_GUESS
     count = {"k2": 4, "k3": 5, "rational": 8}[lens]
-    if len(usable) < FULL_LENS_VIEWS:
+    if used_views < FULL_LENS_VIEWS:
         # A handful of views cannot tell the principal point or the finer distortion from the
         # poses they were taken from, and a free fit of them comes out wild: one focal length
         # and one distortion term only.
@@ -141,14 +171,19 @@ def calibrate_intrinsics(
         count = 4
     else:
         flags |= {"k2": cv2.CALIB_FIX_K3, "k3": 0, "rational": cv2.CALIB_RATIONAL_MODEL}[lens]
-    rms, K, dist, _, _ = cv2.calibrateCamera(
-        object_points, image_points, tuple(size), start.K.copy(), np.zeros(5), flags=flags
-    )
-    return (
-        CameraIntrinsics(tuple(size), K, dist.reshape(-1)[:count].copy()),
-        float(rms),
-        len(usable),
-    )
+    # One view that the lens cannot explain (a marker read wrongly, a reflection) bends the lens
+    # for all the others: such views are left out and the rest is calibrated again.
+    for _ in range(4):
+        rms, K, dist, _, _, _, _, per_view = cv2.calibrateCameraExtended(
+            object_points, image_points, tuple(size), start.K.copy(), np.zeros(5), flags=flags
+        )
+        per_view = per_view.ravel()
+        keep = per_view <= max(1.0, 4 * float(np.median(per_view)))
+        if keep.all() or keep.sum() < 4:
+            break
+        object_points = [p for p, k in zip(object_points, keep) if k]
+        image_points = [p for p, k in zip(image_points, keep) if k]
+    return CameraIntrinsics(tuple(size), K, dist.reshape(-1)[:count].copy()), float(rms), used_views
 
 
 def board_in_camera(
@@ -204,6 +239,76 @@ def initial_board_pose(
     if not estimates:
         raise ValueError("the target was not found in any view")
     return average_pose(np.array(estimates))
+
+
+# ---- how the target's two pages lie against each other
+
+
+def fit_page_offset(
+    board: Board,
+    detections: list[Detection],
+    intrinsics: CameraIntrinsics,
+    options: FitOptions | None = None,
+) -> tuple[np.ndarray, np.ndarray, int]:
+    """Where the FAR page really lies against the NEAR one, from the pictures that show both.
+
+    The pages are joined by hand, by their alignment marks. A picture that shows enough of both
+    says how far off that came out, with nothing but the lens in between: the arm is not involved,
+    so a join that is a little off cannot leak into the joint zeros. Least squares over the page's
+    offset and the camera pose of every such picture.
+
+    Returns the step (dx, dy, angle) to give to board.moved(), what the fit says it does not know
+    of it, and the number of pictures used. With fewer than two there is nothing to go by: zeros,
+    the spread of the belief the fit is held to, and that number.
+    """
+    from scipy.optimize import least_squares
+
+    options = options or FitOptions()
+    sigma_page = np.r_[
+        options.sigma_page_m, options.sigma_page_m, np.radians(options.sigma_page_deg)
+    ]
+    blocks, poses = [], []
+    for detection in detections:
+        points, pixels, n_corners = view_points(board, detection, options.use_markers)
+        far = on_far_page(board, detection, options.use_markers)
+        if min(far.sum(), (~far).sum()) < options.min_page_points:
+            continue
+        found = board_in_camera(board, detection, intrinsics, options.use_markers)
+        if found is None:
+            continue
+        sigma = np.r_[
+            np.full(n_corners, options.sigma_corner_px),
+            np.full(len(points) - n_corners, options.sigma_marker_px),
+        ]
+        blocks.append((points, pixels, sigma, far))
+        poses.append(pose_vector(found[0]))
+    if len(blocks) < 2:
+        return np.zeros(3), sigma_page, len(blocks)
+
+    def residuals(x):
+        parts = []
+        for i, (points, pixels, sigma, far) in enumerate(blocks):
+            T = pose_matrix(x[3 + 6 * i : 9 + 6 * i])
+            laid = np.where(far[:, None], move_points(points, board.pivot, x[:3]), points)
+            in_camera = laid @ T[:3, :3].T + T[:3, 3]
+            in_camera[:, 2] = np.maximum(in_camera[:, 2], 1e-3)
+            parts.append(((intrinsics.project(in_camera) - pixels) / sigma[:, None]).ravel())
+        # held to where the alignment marks put the page, not to where this fit began
+        parts.append(compose_offsets(board.page_offset, x[:3]) / sigma_page)
+        return np.concatenate(parts)
+
+    x0 = np.r_[np.zeros(3), np.concatenate(poses)]
+    result = least_squares(
+        residuals, x0, x_scale="jac", loss="huber", f_scale=options.huber, max_nfev=60
+    )
+    r, J = residuals(result.x), result.jac
+    weight = np.where(np.abs(r) <= options.huber, 1.0, options.huber / np.maximum(np.abs(r), 1e-12))
+    covariance = np.linalg.pinv(J.T @ (J * weight[:, None]))
+    inflate = max(1.0, float((weight * r * r).sum()) / max(1, len(r) - len(result.x)))
+    std = np.sqrt(np.maximum(np.diag(covariance)[:3], 0.0) * inflate)
+    if not np.all(std < sigma_page):  # no better than the belief it began with: not a measurement
+        return np.zeros(3), sigma_page, 0
+    return result.x[:3].copy(), std, len(blocks)
 
 
 # ---- a camera that stands still (the overhead camera)
@@ -659,6 +764,11 @@ class Solution:
     intrinsics_fitted: bool
     used: list[int]  # indices of the views that entered the fit
     metrics: dict = field(default_factory=dict)
+    # The target with its two pages as the pictures show them to lie: what T_base_board, and
+    # everything measured against the target afterwards, goes with.
+    board: Board | None = None
+    page_std: np.ndarray = field(default_factory=lambda: np.zeros(3))  # of board.page_offset
+    page_views: int = 0  # pictures that showed enough of both pages to measure it (0: not measured)
 
 
 def solve(
@@ -752,6 +862,18 @@ def solve(
             board, subset, intrinsics, joint_map, camera_pose, board_pose, options, start, prior
         )
 
+    page_std, page_views = np.zeros(3), 0
+    if board.two_pages and options.fit_pages:
+        # From here on the target is the one the pictures show: its FAR page where they have it.
+        step, page_std, page_views = fit_page_offset(
+            board, [v.detection for v in kept], intrinsics, options
+        )
+        board = board.moved(step)
+        if fitted_intrinsics and page_views:
+            intrinsics, intrinsics_rms, intrinsics_views = calibrate_intrinsics(
+                board, kept, size, lens, start=reference.intrinsics, pages_apart=False
+            )
+
     full = run(kept)
     if pan_from_board:
         full = square_to_sheet(board, full)
@@ -799,6 +921,9 @@ def solve(
         intrinsics_views=intrinsics_views,
         intrinsics_fitted=fitted_intrinsics,
         used=used,
+        board=board,
+        page_std=page_std,
+        page_views=page_views,
     )
     solution.metrics = measure(board, kept, solution, full, run, folds, rng)
     return solution

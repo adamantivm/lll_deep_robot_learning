@@ -72,16 +72,17 @@ def make_run(
         ),
         calibrated=True,
     )
-    T_base_board = sheet_pose(board, 0.055, 0.006, 2.0)
+    T_base_board = sheet_pose(board, 0.004, 0.006, 2.0)
     bus = FakeBus(cal, REST, truth.joint_map, torque=True)
     arm = Arm(bus, cal)
     arm.start()
     clock = FakeClock()
     monitor = Monitor(arm, assumed.joint_map, key=key, clock=clock, sleep=clock.sleep)
-    wrist = FakeStream(bus, truth, board, T_base_board)
+    # the pages as joined by hand: the FAR one a little off where the marks put it
+    wrist = FakeStream(bus, truth, board.moved((0.001, -0.0007, 0.004)), T_base_board)
 
     error = 2.5 if claims_calibrated else 12.0
-    estimate = Estimate(assumed, sheet_pose(board, 0.05), error)
+    estimate = Estimate(assumed, sheet_pose(board), error)
     stages = ["C"] if claims_calibrated else ["A", "B", "C"]
     planner = estimate.planner(cal, board, seed=0)
     hub = planner.first_look(first_pass(error), planner.sample(first_pass(error), 120))
@@ -334,21 +335,21 @@ def test_command_line_never_moves_without_a_terminal_or_a_measured_board(
     assert code == 0 and "plan:" in out and "drawn:" in out
     code, out = run()
     assert code == 1 and "--board-measured is needed" in out
-    code, out = run("--board-measured", "150x245")
+    code, out = run("--board-measured", "245x150")
     assert code == 1 and "reprint" in out
     monkeypatch.setattr(sys.stdin, "isatty", lambda: False, raising=False)
-    code, out = run("--board-measured", "175.2x244.8")
+    code, out = run("--board-measured", "244.8x175.2")
     assert code == 1 and "needs a terminal" in out
     state["torque"] = np.ones(
         6, bool
     )  # holding its rest pose: accepted, so the terminal is what is missing
-    code, out = run("--board-measured", "175.2x244.8")
+    code, out = run("--board-measured", "244.8x175.2")
     assert code == 1 and "taken over as it is" in out and "needs a terminal" in out
     state["torque"] = np.array([1, 1, 1, 0, 0, 0], bool)
-    code, out = run("--board-measured", "175.2x244.8")
+    code, out = run("--board-measured", "244.8x175.2")
     assert code == 1 and "some motors only" in out
     with pytest.raises(SystemExit):
-        run("--board-measured", "175.2x244.8", "--speed", "450")
+        run("--board-measured", "244.8x175.2", "--speed", "450")
     assert opened == [], "the arm was never connected"
 
 
@@ -445,7 +446,7 @@ def desk(tmp_path, monkeypatch, capsys):
     def run(*argv):
         keys.calls = 0
         monkeypatch.setattr(
-            sys, "argv", ["collect.py", "--setup", str(toml), "--board-measured", "175x245", *argv]
+            sys, "argv", ["collect.py", "--setup", str(toml), "--board-measured", "245x175", *argv]
         )
         return collect.main(), capsys.readouterr().out
 

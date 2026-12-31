@@ -8,7 +8,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[1]
 OUTPUTS = REPO_ROOT / "outputs" / "robot_calibration"
-DEFAULT_BOARD = HERE / "fiducial" / "charuco_5x7_35mm_letter.json"
+DEFAULT_BOARD = HERE / "fiducial" / "charuco_7x5_35mm.json"
 
 sys.path.insert(0, str(HERE.parent / "lego_box"))
 from common import Config

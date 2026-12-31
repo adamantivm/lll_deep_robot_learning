@@ -2,7 +2,7 @@
 
 MOVES THE ARM. Run it yourself, in a terminal, with the arm in view:
 
-    python shared/robot_calibration/collect.py --setup <your setup> --board-measured 175.0x245.0
+    python shared/robot_calibration/collect.py --setup <your setup> --board-measured 245.0x175.0
 
 ANY KEY (or Ctrl-C) freezes the arm at once and ends the script. So does a collision that the motor
 currents give away. A frozen arm keeps its torque on and stays where it is; park.py brings it home.
@@ -92,7 +92,7 @@ def parse_size(text: str) -> tuple[float, float]:
         width, height = (float(part) for part in text.lower().replace("mm", "").split("x"))
     except ValueError:
         raise SystemExit(
-            f"--board-measured wants WIDTHxHEIGHT in mm, e.g. 175.0x245.0 (got {text!r})"
+            f"--board-measured wants WIDTHxHEIGHT in mm, e.g. 245.0x175.0 (got {text!r})"
         ) from None
     return width, height
 
@@ -292,7 +292,7 @@ class Run:
             f"after stage {stage}: {len(found.used)} views, {found.reprojection_rms_px:.2f} px; zero corrections {offsets} (±{std:.2f}°)"
         )
         say(
-            f"  sheet: {sheet['gap_mm']:.0f} mm in front of the base, {sheet['lateral_mm']:+.0f} mm to the left, turned {sheet['yaw_deg']:+.1f}°, tilt {sheet['tilt_deg']:.1f}°"
+            f"  sheet: {sheet['gap_mm']:.0f} mm in front of the base's runners, {sheet['lateral_mm']:+.0f} mm to the left, turned {sheet['yaw_deg']:+.1f}°, tilt {sheet['tilt_deg']:.1f}°"
         )
         problems = []
         if not found.reprojection_rms_px < 2.5:
@@ -305,6 +305,7 @@ class Run:
             self.give_up(f"the fit after stage {stage} does not look right ({'; '.join(problems)})")
         error = float(np.clip(3 * std + 1.0, 2.0, self.first_error))
         self.estimate = Estimate(found.kinematics, found.T_base_board, error)
+        self.board = found.board  # the two pages as the pictures show them to lie
         self.monitor.joint_map = found.kinematics.joint_map
         self.planner = self.estimate.planner(self.calibration, self.board, seed=self.args.seed)
         self.session.update_meta(
@@ -496,7 +497,7 @@ def main() -> int:
     parser.add_argument(
         "--board-measured",
         metavar="WxH",
-        help="what the printed board measures, mm, e.g. 175.0x245.0",
+        help="what the printed FAR pattern (page 1) measures, mm, e.g. 245.0x175.0",
     )
     parser.add_argument(
         "--board", type=Path, default=DEFAULT_BOARD, help="target description (JSON)"
@@ -526,8 +527,8 @@ def main() -> int:
     parser.add_argument(
         "--gap-mm",
         type=float,
-        default=50.0,
-        help="where the sheet is expected: base front to sheet edge",
+        help="where the target is expected: from the runners under the front of the base to "
+        "the target's ROBOT SIDE edge (default: touching, as the cut-out page puts it)",
     )
     parser.add_argument(
         "--error-deg",
@@ -572,13 +573,13 @@ def main() -> int:
         width, height = parse_size(args.board_measured)
         if abs(width / spec.width_mm - 1) > 0.03 or abs(height / spec.height_mm - 1) > 0.03:
             say(
-                f"the board should measure about {spec.width_mm:g} x {spec.height_mm:g} mm; {width:g} x {height:g} is more than 3 % off: reprint at 100 %"
+                f"the FAR pattern should measure about {spec.width_mm:g} x {spec.height_mm:g} mm; {width:g} x {height:g} is more than 3 % off: reprint at 100 %"
             )
             return 1
         spec = replace(spec, measured_width_mm=width, measured_height_mm=height)
     elif not args.dry_run:
         say(
-            "--board-measured is needed: measure the printed board with a ruler (outer edges of the squares)"
+            "--board-measured is needed: measure the printed FAR pattern (page 1) with a ruler (outer edges of the squares), WIDTHxHEIGHT"
         )
         return 1
     board = Board(spec)
@@ -586,7 +587,11 @@ def main() -> int:
     kinematics = Kinematics.for_setup(cfg)
     first_time = not kinematics.calibrated
     error = args.error_deg or (12.0 if first_time else 2.5)
-    estimate = Estimate(kinematics, sheet_pose(board, gap=args.gap_mm * 1e-3), error)
+    estimate = Estimate(
+        kinematics,
+        sheet_pose(board, gap=None if args.gap_mm is None else args.gap_mm * 1e-3),
+        error,
+    )
     stages = [s for s in (("A", "B", "C") if first_time else ("C",))]
 
     # 1. Look, without touching.
@@ -692,7 +697,7 @@ def main() -> int:
     )
     say("    No cables, cups, hands, the other arm or the camera stand in that space.")
     say(
-        "  - The sheet lies flat and taped in front of the base, ROBOT SIDE edge towards the robot."
+        "  - Both pages of the target lie flat and taped in front of the base, page 2's edge against it."
     )
     say(
         "  - ANY KEY (space bar) or Ctrl-C freezes the arm. Power off is the last resort: the arm then falls."

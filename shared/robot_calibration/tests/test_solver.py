@@ -58,6 +58,28 @@ def test_recovers_camera_and_sheet(session, solution):
     assert solution.intrinsics_fitted and solution.intrinsics_views == len(session.views)
 
 
+def test_finds_how_the_two_pages_lie(session, solution):
+    """The FAR page was joined 1.4 mm and 0.29° off the marks: the pictures say so."""
+    assert np.any(session.page_offset != 0) and not session.board.page_offset.any()
+    error = solution.board.page_offset - session.page_offset
+    assert np.linalg.norm(error[:2]) < 0.25e-3 and abs(np.degrees(error[2])) < 0.05
+    assert np.all(solution.page_std[:2] < 0.3e-3) and np.degrees(solution.page_std[2]) < 0.06
+    assert solution.page_views >= 5, "pictures that show both pages"
+    # taking the pages as the marks put them leaves that error in the pixels
+    blind = solve(
+        session.board,
+        session.views,
+        session.size,
+        session.reference,
+        FitOptions(fit_pages=False),
+        bootstrap=0,
+        folds=0,
+    )
+    assert not blind.board.page_offset.any()
+    assert blind.page_views == 0
+    assert blind.reprojection_rms_px > 1.1 * solution.reprojection_rms_px
+
+
 def test_bootstrap_spread_is_honest(session, solution):
     """The reported uncertainty has to be of the size of the actual error, not ten times smaller."""
     error = np.abs(solution.zero_offsets_deg - session.zero_error_deg)[1:4]
@@ -160,7 +182,10 @@ def test_views_without_enough_points_are_left_out(session):
 def test_single_image_pose_and_intrinsics(session):
     truth = session.truth
     intrinsics, rms, used = calibrate_intrinsics(session.board, session.views, session.size)
-    assert used == len(session.views) and rms < 0.6
+    # each page counts on its own here: a view with too little of either is left out
+    assert len(session.views) - 4 <= used <= len(session.views) and rms < 0.6
+    laid = session.board.moved(session.page_offset)
+    assert calibrate_intrinsics(laid, session.views, session.size, pages_apart=False)[2] == 44
     assert abs(intrinsics.K[0, 0] - truth.intrinsics.K[0, 0]) < 2.5
     view = session.views[5]
     T_camera_board, error = board_in_camera(session.board, view.detection, truth.intrinsics)
@@ -256,7 +281,7 @@ def overhead_views(session, tilt_deg, focal=610.0, frames=30, seed=3):
     while the arm hides a different part of the sheet each time. Returns the pictures' detections
     and the camera's true pose in the base frame."""
     rng = np.random.default_rng(seed)
-    board = session.board
+    board = session.board.moved(session.page_offset)  # the pages as they really lie
     lens = CameraIntrinsics(
         (640, 480), np.array([[focal, 0, 319.5], [0, focal, 239.5], [0, 0, 1.0]]), np.zeros(4)
     )
@@ -295,7 +320,9 @@ def test_overhead_camera_is_placed_from_its_one_view_of_the_sheet(session):
     seen, truth = overhead_views(session, tilt_deg=27.0)
     merged, frames = merge_static(seen)
     assert frames == 30 and len(merged) == len(session.board.corner_points)
-    found = fit_fixed_camera(session.board, seen, (640, 480), session.T_base_board)
+    # the fit is given the target as solve() hands it on: the pages as the wrist pictures show them
+    laid = session.board.moved(session.page_offset)
+    found = fit_fixed_camera(laid, seen, (640, 480), session.T_base_board)
     rotation, distance = pose_difference(truth, found.camera.T_base_camera)
     assert rotation < 0.3 and distance < 6.0
     focal = found.camera.intrinsics.K[0, 0]

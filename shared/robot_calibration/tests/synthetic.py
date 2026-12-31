@@ -23,6 +23,7 @@ class Session:
     reference: Kinematics  # the arm as assumed before calibration
     T_base_board: np.ndarray
     zero_error_deg: np.ndarray  # what has to be added to the reference angles to get the truth
+    page_offset: np.ndarray  # the FAR page as it really lies (see Board.page_offset)
     size: tuple[int, int] = (640, 480)
 
 
@@ -34,7 +35,8 @@ def make_session(
     pixel_noise: float = 0.3,
     joint_noise_deg: float = 0.3,
     camera_error=(0.02, -0.015, 0.03, 0.002, -0.0015, 0.001),
-    sheet=(0.05, 0.004, 1.5),
+    sheet=(0.003, 0.004, 1.5),
+    page_offset=(0.0012, -0.0008, 0.005),  # the FAR page, off where the marks put it
     min_corners: int = 8,
     revisit: int = 0,
 ) -> Session:
@@ -58,6 +60,7 @@ def make_session(
     )
     reference = Kinematics(reference_map)
     T_base_board = sheet_pose(board, *sheet)
+    laid = board.moved(page_offset)  # the target as it really lies; the tools are given `board`
 
     views, guard = [], 0
     while len(views) < n_views:
@@ -69,7 +72,7 @@ def make_session(
         T_base_camera = fk(actual) @ truth.T_gripper_camera
         if not 0.09 < T_base_camera[2, 3] < 0.33:
             continue
-        seen = predict_detection(board, intrinsics, invert(T_base_camera) @ T_base_board)
+        seen = predict_detection(laid, intrinsics, invert(T_base_camera) @ T_base_board)
         if len(seen) < min_corners:
             continue
         seen.corners = seen.corners + rng.normal(0, pixel_noise, seen.corners.shape)
@@ -84,7 +87,7 @@ def make_session(
         first = views[i]
         actual = truth_map.angles(first.ticks) + np.radians(rng.normal(0, joint_noise_deg, 5))
         seen = predict_detection(
-            board, intrinsics, invert(fk(actual) @ truth.T_gripper_camera) @ T_base_board
+            laid, intrinsics, invert(fk(actual) @ truth.T_gripper_camera) @ T_base_board
         )
         seen.corners = seen.corners + rng.normal(0, pixel_noise, seen.corners.shape)
         seen.marker_corners = seen.marker_corners + rng.normal(
@@ -98,4 +101,6 @@ def make_session(
                 name=f"again{i:03d}",
             )
         )
-    return Session(board, views, truth, reference, T_base_board, zero_error)
+    return Session(
+        board, views, truth, reference, T_base_board, zero_error, np.array(page_offset, float)
+    )

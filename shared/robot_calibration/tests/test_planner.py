@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from _board import Board
+from _board import Board, BoardSpec
 from _planner import (
     BASE_FRONT_X,
     Planner,
@@ -46,7 +46,13 @@ def test_sheet_pose_and_its_description_agree():
     # square to the robot: the sheet's x runs to the robot's right, its y towards the robot, z down
     T = sheet_pose(board)
     assert np.allclose(T[:3, :3], [[0, -1, 0], [-1, 0, 0], [0, 0, -1]])
-    robot_side_edge = T @ [0.0875, 0.245 + 0.0224, 0, 1]  # centre of the page's ROBOT SIDE edge
+    # the middle of the NEAR page's edge towards the robot touches the runners under the base
+    robot_side_edge = T @ [0.1225, 0.315, 0, 1]
+    assert np.allclose(robot_side_edge[:3], [0.06434, 0, 0], atol=1e-9)
+    assert BASE_FRONT_X - 0.06434 < 0.0005, "the plate's front is just above the runners' ends"
+    # the one-page target of version 1 lay 50 mm in front of the base plate
+    old = Board(BoardSpec.from_json({"squares_x": 5, "squares_y": 7, "version": 1}))
+    robot_side_edge = sheet_pose(old) @ [0.0875, 0.245 + 0.0224, 0, 1]
     assert np.allclose(robot_side_edge[:3], [BASE_FRONT_X + 0.05, 0, 0], atol=1e-9)
 
 

@@ -37,19 +37,28 @@ T_base_top = kin.top_camera.T_base_camera
 
 ## Steps
 
-1. **Print** `fiducial/charuco_5x7_35mm_letter.pdf` on US-letter paper at 100 % (no "fit to page").
-   Measure the board between the outer edges of its squares; it should be 175.0 x 245.0 mm.
-2. **Place** it flat on the table the robot stands on, taped down, the edge marked ROBOT SIDE towards
-   the robot and 5 cm in front of the base, centre mark on the robot's centre line. Page 2 of the
-   PDF is a spacer that does this for you: cut it out along its two heavy lines, tape its top edge
-   onto the sheet's ROBOT SIDE ruler (edge at the ends of the short ticks, ticks in line), and
-   slide its tab under the front of the base until the edge meets the runners the base stands on.
-   The sheet's position is measured too, so by eye is good enough for the joint zeros; the spacer
-   is what makes the sheet square to the robot, which `solve.py --pan-from-board` relies on.
+1. **Print** `fiducial/charuco_7x5_35mm_letter.pdf` (US-letter) or `charuco_7x5_35mm_a4.pdf`
+   (A4): two landscape pages, at 100 % (no "fit to page"). The pattern is the same size on both
+   papers; only the margins differ. Measure the pattern of page 1 between the outer edges of its
+   squares; it should be 245.0 x 175.0 mm.
+2. **Place** the two pages flat on the table the robot stands on:
+   - Page 2 (NEAR) first: stand the robot on the drawing at its bottom, to see that the runners
+     under your base land on the grey bars. Then cut along its two heavy lines: the one at the
+     top, and the one near the bottom, around the tab.
+   - Lay page 2's top edge onto the bottom margin of page 1 (FAR), which stays whole. Each page
+     holds one half of three X marks: slide page 2 until every half meets its other half and each
+     stroke runs straight on across the edge. Tape the pages together at the sides.
+   - Slide the tab under the front of the base, between the two inner runners, until page 2's
+     edge meets the ends of the runners the base stands on. Tape both pages to the table.
+
+   Where the target lies is measured too, so by eye is good enough for the joint zeros; the
+   cut-out is what makes it square to the robot, which `solve.py --pan-from-board` relies on.
+   How the two pages really lie against each other is measured from the wrist pictures that show
+   both, so a join that is a little off does no harm: the report says how far off it was.
 3. **Look** (never moves anything): `python shared/robot_calibration/probe.py --setup <setup>`.
    The overhead camera should report the target; the wrist camera of a folded arm looks at the ceiling.
 4. **Collect** (moves the arm; run it yourself in a terminal):
-   `python shared/robot_calibration/collect.py --setup <setup> --board-measured 175.0x245.0`
+   `python shared/robot_calibration/collect.py --setup <setup> --board-measured 245.0x175.0`
 5. **Solve** (offline): `python shared/robot_calibration/solve.py <session folder>`, or with `--check`
    to only report.
 6. **Apply**: `python shared/robot_calibration/apply.py <session folder>` writes the kinematics file.
@@ -130,8 +139,11 @@ Keep the space the script prints clear, and take the leader arm, cables and cups
   rows one and two alike and corrections near zero.
 - **Servo droop**: where the arm was told to go against where it went. This is the position
   controller sagging under load, not a calibration error, and is often the larger number.
-- **Sheet as found**: if you laid the sheet square to the robot, its "turned" value is how far the
-  pan zero is off. `solve.py --pan-from-board` uses the sheet for the pan zero.
+- **Sheet as found**: if you laid the target square to the robot, its "turned" value is how far the
+  pan zero is off. `solve.py --pan-from-board` uses the target for the pan zero. The line on the
+  FAR page says how far page 1 lies from where the X marks put it against page 2 (the page the
+  robot's base holds), and from how many pictures that was measured. The target's frame goes with
+  page 2. When no picture showed enough of both pages, the pages are taken as the marks put them.
 - **Overhead camera**: its focal length and where it is in the base frame, from what it saw of
   the sheet during the session. It only ever sees the sheet from one place, and one view of a flat
   sheet does not make a whole camera calibration: seen at a slant (jon_desk: 27°) it decides one
@@ -180,6 +192,9 @@ the limits in the servos. Read the impact table in the report first:
 Sessions and previews are written to `outputs/robot_calibration/<setup>/` (not in git).
 
 ## Limits
+
+- Sessions recorded with the first target (one portrait page, `"version": 1` in their
+  `session.json`) can still be solved; that target can no longer be printed from here.
 
 - The zeros are effective values for the poses that were visited: link flex and gear play are folded
   into them. Calibrate over poses like the ones the task uses.
