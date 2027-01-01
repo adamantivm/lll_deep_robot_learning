@@ -63,6 +63,13 @@ T_base_top = kin.top_camera.T_base_camera
    to only report.
 6. **Apply**: `python shared/robot_calibration/apply.py <session folder>` writes the kinematics file.
    Commit it.
+7. **See** how far off things were: `python shared/robot_calibration/compare.py <setup>` opens a
+   window with the pictures (and saves them to `outputs/robot_calibration/compare/comparison.png`):
+   the arm in one pose against where LeRobot's zeros put it, how far the gripper is off over the
+   working poses, and how the wrist and overhead cameras sit and see. The window is a live
+   matplotlib figure: point at a dot, a camera or a cell for its exact numbers, zoom and pan
+   with the toolbar, resize at will. Without a setup name it compares
+   every calibrated arm; `--no-show` only saves the picture.
 
 An arm that was calibrated elsewhere and has no LeRobot file in the repo: `probe.py --setup <setup>
 --write-calibration-from-eeprom` saves what its servos hold.
@@ -74,7 +81,8 @@ says how alike the arms are, for data that is shared between them: how far each 
 really is from where the simple model (LeRobot degrees as model angles) puts it, how far apart two
 arms' grippers are at the same joint values, how differently their wrist cameras sit and see, and
 where each setup's overhead camera sits and looks relative to its robot.
-It prints a short table and draws `outputs/robot_calibration/compare/comparison.png`. To take
+It prints a short table, shows the picture in a window and saves it to
+`outputs/robot_calibration/compare/comparison.png`. To take
 part, calibrate your arm and commit its kinematics file.
 
 ## While the arm moves
@@ -86,7 +94,7 @@ part, calibrate your arm and commit its kinematics file.
   (An arm stopped before it has left its rest pose is simply switched off again.)
   `park.py --setup <setup>` then brings it home; `park.py --setup <setup> --release` lets it go limp
   (hold it first). Switching the power off is the last resort: the arm falls.
-- **Speed** is `--speed`, in degrees per second for the fastest joint: default 10, at most 200,
+- **Speed** is `--speed`, in degrees per second for the fastest joint: default 50, at most 200,
   which is about what the servos reach (asked for 300, jon_cart's topped out near 200 and the lag
   check stopped the run; at 200 that check is close to its limit, 120 leaves room). The first
   movement of a run (opening the gripper, unfolding to the first look-down pose) has its own

@@ -100,3 +100,21 @@ def test_report_and_picture(robots, tmp_path):
     alone = compare.compare(robots[:1], count=100)
     assert "needs two calibrated arms" in compare.report(alone)
     compare.figure(robots[:1], alone).savefig(tmp_path / "alone.png", dpi=60)
+
+
+def test_marks_answer_the_mouse_with_their_numbers(robots):
+    result = compare.compare(robots, count=100)
+    fig = compare.figure(robots, result)
+    fig.canvas.draw()
+    zeros, _pose, spread, matrix = fig.axes[:3] + fig.axes[4:5]
+    name = robots[0].name
+    x = result["robots"][name]["zero_offsets_deg"][1]
+    y = 0 - (len(robots) - 1) / 2 * 0.16  # the first arm's row for the first fitted joint
+    said = fig.text_at(*zeros.transData.transform((x, y)))
+    assert name in said and "shoulder_lift" in said and f"{x:+.2f}" in said
+    median = result["robots"][name]["gripper_mm"]["median"]
+    assert "median" in fig.text_at(*spread.transData.transform((median, 0)))
+    between = fig.text_at(*matrix.transData.transform((1.3, 0.2)))  # anywhere in the cell
+    assert robots[0].name in between and robots[1].name in between and "worst" in between
+    assert fig.text_at(*matrix.transData.transform((0, 0))) is None, "an arm against itself"
+    assert fig.text_at(5, 5) is None, "the corner of the figure"

@@ -17,7 +17,8 @@ the two, over a few hundred working poses, this prints and draws:
   4. overhead cameras (where a setup has one calibrated): where each sits and looks relative to
      its robot's base, and how far apart the same spot on the table lands in two setups' pictures.
 
-The picture goes to outputs/robot_calibration/compare/comparison.png.
+The picture opens in a window (--no-show: not), where pointing at a mark shows its numbers, and goes to
+outputs/robot_calibration/compare/comparison.png.
 
 Not seen by any of this: the pan and wrist-roll zeros (the calibration cannot measure them, so
 every arm counts as exact there) and differences in the arms' own geometry (all are fitted to the
@@ -367,15 +368,81 @@ def report(result: dict) -> str:
 # ---- the picture
 
 
-def figure(robots: list[Robot], result: dict):
+FIGURE_SIZE = (21.5, 9.6)  # inches
+
+
+def attach_hover(fig, tips: list):
+    """Notes that appear under the mouse. `tips` holds (axes, points (n, 2) in data coordinates,
+    one text per point, cells): a point answers within a few millimetres of screen, or, as a cell
+    of a matrix, anywhere within half a unit of it. Returns the function from a place on the
+    figure (display pixels) to the text shown there, or None."""
+    from matplotlib.transforms import IdentityTransform
+
+    note = fig.text(
+        0,
+        0,
+        "",
+        transform=IdentityTransform(),
+        fontsize=9,
+        color=INK,
+        linespacing=1.4,
+        zorder=1000,
+        visible=False,
+        bbox={"boxstyle": "round,pad=0.5", "fc": "white", "ec": "#9c9c9c", "lw": 0.8},
+    )
+
+    def text_at(x: float, y: float) -> str | None:
+        best, best_distance = None, 10 * fig.dpi / 72  # pixels: ten points of screen
+        for ax, points, texts, cells in tips:
+            if not ax.bbox.contains(x, y):
+                continue
+            if cells:
+                here = ax.transData.inverted().transform((x, y))
+                inside = np.flatnonzero(np.all(np.abs(points - here) < 0.5, axis=1))
+                if len(inside):
+                    return texts[inside[0]]
+                continue
+            distance = np.linalg.norm(ax.transData.transform(points) - (x, y), axis=1)
+            nearest = int(np.argmin(distance))
+            if distance[nearest] < best_distance:
+                best, best_distance = texts[nearest], distance[nearest]
+        return best
+
+    def on_move(event):
+        text = text_at(event.x, event.y)
+        if text is None and not note.get_visible():
+            return
+        if text is not None:
+            right, high = event.x > 0.75 * fig.bbox.width, event.y > 0.8 * fig.bbox.height
+            note.set_text(text)
+            note.set_position((event.x + (-14 if right else 14), event.y + (-14 if high else 14)))
+            note.set_ha("right" if right else "left")
+            note.set_va("top" if high else "bottom")
+        note.set_visible(text is not None)
+        fig.canvas.draw_idle()
+
+    fig.canvas.mpl_connect("motion_notify_event", on_move)
+    return text_at
+
+
+def figure(robots: list[Robot], result: dict, fig=None):
+    """The picture. Drawn into `fig` when given (a window's figure, of FIGURE_SIZE), else into a
+    new one that belongs to no window. In a window, the marks answer the mouse with their numbers:
+    `fig.text_at(x, y)` is what is said at a place on the figure."""
     from matplotlib.colors import LinearSegmentedColormap
     from matplotlib.figure import Figure
 
     names = [r.name for r in robots]
     colour = dict(zip(names, COLOURS))
+    robot_of = dict(zip(names, robots))
     data, pairs, degrees = result["robots"], result["pairs"], result["degrees"]
-    fig = Figure(figsize=(21.5, 9.6), facecolor="white")
+    fig = fig or Figure(figsize=FIGURE_SIZE, facecolor="white")
     axes = fig.subplots(2, 4)
+    tips = []
+
+    def tip(ax, points, texts, cells=False):
+        tips.append((ax, np.atleast_2d(np.asarray(points, float)), list(texts), cells))
+
     fig.subplots_adjust(left=0.045, right=0.985, top=0.86, bottom=0.07, wspace=0.28, hspace=0.42)
     fig.text(0.045, 0.955, "How alike are our arms?", fontsize=19, color=INK, weight="bold")
     fig.text(
@@ -419,6 +486,16 @@ def figure(robots: list[Robot], result: dict):
             x = data[name]["zero_offsets_deg"][j]
             ax.plot([0, x], [y, y], color=colour[name], lw=2, solid_capstyle="round")
             ax.plot(x, y, "o", color=colour[name], ms=9, mec="white", mew=1.5)
+            tip(
+                ax,
+                [x, y],
+                [
+                    (
+                        f"{name}, {ARM_JOINTS[j]}\nreally at {x:+.2f}° when LeRobot says 0°\n"
+                        f"zero at tick {robot_of[name].kinematics.joint_map.zero_ticks[j]:.0f}"
+                    )
+                ],
+            )
             ax.annotate(
                 f"{x:+.1f}°",
                 (x, y),
@@ -448,11 +525,30 @@ def figure(robots: list[Robot], result: dict):
         "One pose, every arm",
         "side view of the same joint values; grey dashes: the simple model",
     )
-    points, _ = skeleton(np.radians(pose), model().T_gripper_camera)
-    ax.plot(points[:, 0] * 100, points[:, 2] * 100, "--", color="#9c9c9c", lw=2)
+    simple, _ = skeleton(np.radians(pose), model().T_gripper_camera)
+    ax.plot(simple[:, 0] * 100, simple[:, 2] * 100, "--", color="#9c9c9c", lw=2)
+    said = ", ".join(f"{j} {v:+.0f}°" for j, v in zip(ARM_JOINTS, pose))
+    tip(
+        ax,
+        simple[:, [0, 2]] * 100,
+        [
+            f"simple model\n{x * 100:.1f} cm forward, {z * 100:.1f} cm up\n{said}"
+            for x, _, z in simple
+        ],
+    )
     for robot in robots:
         points, _ = skeleton(robot.angles(pose), robot.kinematics.T_gripper_camera)
         ax.plot(points[:, 0] * 100, points[:, 2] * 100, "-", color=colour[robot.name], lw=2)
+        off = np.linalg.norm(points - simple, axis=1) * 1e3
+        tip(
+            ax,
+            points[:, [0, 2]] * 100,
+            [
+                f"{robot.name}\n{x * 100:.1f} cm forward, {z * 100:.1f} cm up\n"
+                f"{d:.0f} mm from the simple model's"
+                for (x, _, z), d in zip(points, off)
+            ],
+        )
         ax.plot(
             points[-1, 0] * 100,
             points[-1, 2] * 100,
@@ -483,6 +579,16 @@ def figure(robots: list[Robot], result: dict):
         )
         ax.plot(s["max"], row, "|", color=colour[name], ms=12, mew=2)
         ax.plot(s["median"], row, "o", color=colour[name], ms=10, mec="white", mew=1.5)
+        turn = data[name]["gripper_deg"]
+        tip(
+            ax,
+            [[s[k], row] for k in ("median", "p95", "max")],
+            [
+                f"{name}, {what}\n{s[k]:.1f} mm from the simple model's tool point\n"
+                f"turned {turn[k]:.1f}° ({what} over the poses)"
+                for k, what in (("median", "median"), ("p95", "95th percentile"), ("max", "worst"))
+            ],
+        )
         ax.annotate(
             f"{s['median']:.0f} mm, {data[name]['gripper_deg']['median']:.1f}°",
             (s["median"], row),
@@ -529,6 +635,19 @@ def figure(robots: list[Robot], result: dict):
                 if i == j:
                     continue
                 pair = pairs.get((names[i], names[j])) or pairs[(names[j], names[i])]
+                tip(
+                    ax,
+                    [j, i],
+                    [
+                        (
+                            f"{names[i]} against {names[j]}\n"
+                            f"median {pair[key]['median']:.{digits + 1}f} {unit}\n"
+                            f"95 % of poses within {pair[key]['p95']:.{digits + 1}f} {unit}\n"
+                            f"worst {pair[key]['max']:.{digits + 1}f} {unit}"
+                        )
+                    ],
+                    cells=True,
+                )
                 dark = values[i, j] > 0.45 * top
                 ax.text(
                     j,
@@ -582,6 +701,7 @@ def figure(robots: list[Robot], result: dict):
     cad = CameraIntrinsics.nominal()
     nominal = cad.project(camera_grid())
     ax.plot(nominal[:, 0], nominal[:, 1], "s", color="#9c9c9c", ms=5, mfc="none", label="CAD")
+    tip(ax, nominal, [f"CAD camera\nseen at ({u:.0f}, {v:.0f}) px" for u, v in nominal])
     for name in names:
         if "pixels" not in data[name]:
             continue
@@ -595,6 +715,18 @@ def figure(robots: list[Robot], result: dict):
             mew=1,
         )
         ax.plot(*data[name]["jaw_tip_px"], "+", color=colour[name], ms=14, mew=2.5)
+        seen = data[name]["pixels"]
+        tip(
+            ax,
+            seen,
+            [
+                f"{name}\nseen at ({u:.0f}, {v:.0f}) px\n"
+                f"{np.hypot(u - a, v - b):.0f} px from where the CAD camera sees it"
+                for (u, v), (a, b) in zip(seen, nominal)
+            ],
+        )
+        u, v = data[name]["jaw_tip_px"]
+        tip(ax, [u, v], [f"{name}\ntip of the fixed jaw at ({u:.0f}, {v:.0f}) px"])
     ax.text(
         0,
         560,
@@ -647,6 +779,17 @@ def figure(robots: list[Robot], result: dict):
             if "looks_at_mm" in t:
                 ax.plot([x, t["looks_at_mm"][0] / 10], [z, 0], color=colour[name], lw=1.5)
             ax.plot(x, z, "s", color=colour[name], ms=10, mec="white", mew=1.5)
+            tip(
+                ax,
+                [x, z],
+                [
+                    (
+                        f"{name}, overhead camera\n{x * 10:+.0f} mm forward, {y * 10:+.0f} mm left, "
+                        f"{z * 10:.0f} mm up\n{t['down_deg']:.1f}° off straight down\n"
+                        f"focal length {t['focal_px']:.0f} px, {t['fov_deg']:.0f}° wide"
+                    )
+                ],
+            )
             ax.text(
                 0.03,
                 0.96 - 0.065 * row,
@@ -695,12 +838,40 @@ def figure(robots: list[Robot], result: dict):
                 mew=1,
             )
             ax.plot(*t["pixels"][0], "o", color=colour[name], ms=13, mfc="none", mew=1.5)
+            tip(
+                ax,
+                t["pixels"],
+                [
+                    f"{name}\nthe spot {x * 100:.0f} cm ahead, {y * 100:+.0f} cm left of the base\n"
+                    f"seen at ({u:.0f}, {v:.0f}) px"
+                    for (x, y, _), (u, v) in zip(table_grid(), t["pixels"])
+                ],
+            )
         ax.set_xlim(-0.22 * width, 1.22 * width)
         ax.set_ylim(1.25 * height, -0.2 * height)
         ax.set_aspect("equal")
         ax.set_xlabel("pixels")
     else:
         none_calibrated(ax)
+    fig.text_at = attach_hover(fig, tips)
+    return fig
+
+
+def open_window():
+    """A figure in a window on the screen, or None (with a word why) where there is no screen."""
+    try:
+        import matplotlib.pyplot as plt
+
+        # Small dots: the whole picture, text and all, then fits a laptop screen. The saved
+        # image has its own resolution.
+        fig = plt.figure("How alike are our arms?", figsize=FIGURE_SIZE, dpi=64, facecolor="white")
+    except Exception as e:  # noqa: BLE001  no display or no toolkit: still save the picture
+        print(f"no window ({type(e).__name__}: {e}); the picture is saved only")
+        return None
+    if plt.get_backend().lower() == "agg":  # what matplotlib falls back to without a screen
+        plt.close(fig)
+        print("no screen to open a window on; the picture is saved only")
+        return None
     return fig
 
 
@@ -712,6 +883,9 @@ def main() -> int:
     parser.add_argument("--poses", type=int, default=400)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--out", type=Path, default=OUTPUTS / "compare" / "comparison.png")
+    parser.add_argument(
+        "--no-show", action="store_true", help="only save the picture, do not open a window"
+    )
     args = parser.parse_args()
     names = args.setups or calibrated_setups()
     if not names:
@@ -728,8 +902,15 @@ def main() -> int:
     result = compare(robots, args.poses, args.seed)
     print(report(result))
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    figure(robots, result).savefig(args.out, dpi=120)
+    window = None if args.no_show else open_window()
+    fig = figure(robots, result, window)
+    fig.savefig(args.out, dpi=120)
     print(f"\npicture: {relative(args.out)}")
+    if window is not None:
+        import matplotlib.pyplot as plt
+
+        print("close the window to end")
+        plt.show()
     return 0
 
 
