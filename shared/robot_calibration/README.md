@@ -157,6 +157,9 @@ Keep the space the script prints clear, and take the leader arm, cables and cups
 
 Pan and wrist-roll zeros are not fitted: no such data can tell a wrong pan zero from a turned sheet,
 or a wrong roll zero from a camera turned in its mount.
+`collect.py` settles the first of these while it runs by taking page 2 to lie square to the robot
+(the base it is pushed against holds it so): its fits after each stage report a pan correction.
+`solve.py` keeps the pan zero unless given `--pan-from-board`.
 
 The fit leans on what is believed beforehand: zeros near LeRobot's, the camera near where the CAD
 model has it, the sheet flat on the table the robot stands on. That keeps a fit of a few similar

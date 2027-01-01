@@ -274,6 +274,9 @@ class Run:
                     bootstrap=12,
                     folds=0,
                     seed=self.args.seed,
+                    # The NEAR page is held square to the robot by the base it is pushed against:
+                    # that, not the pan zero the arm came with, says which way is forward.
+                    pan_from_board=True,
                     initial=None if earlier is self.reference else earlier,
                 )
             )
@@ -286,13 +289,13 @@ class Run:
         )
         sheet = describe_sheet(self.board, found.T_base_board)
         offsets = ", ".join(
-            f"{j} {o:+.1f}°" for j, o in zip(ARM_JOINTS[1:4], found.zero_offsets_deg[1:4])
+            f"{j} {o:+.1f}°" for j, o in zip(ARM_JOINTS[:4], found.zero_offsets_deg[:4])
         )
         say(
             f"after stage {stage}: {len(found.used)} views, {found.reprojection_rms_px:.2f} px; zero corrections {offsets} (±{std:.2f}°)"
         )
         say(
-            f"  sheet: {sheet['gap_mm']:.0f} mm in front of the base's runners, {sheet['lateral_mm']:+.0f} mm to the left, turned {sheet['yaw_deg']:+.1f}°, tilt {sheet['tilt_deg']:.1f}°"
+            f"  sheet: {sheet['gap_mm']:.0f} mm in front of the base's runners, {sheet['lateral_mm']:+.0f} mm to the left, tilt {sheet['tilt_deg']:.1f}° (taken to lie square to the base: the pan zero is set from it)"
         )
         problems = []
         if not found.reprojection_rms_px < 2.5:

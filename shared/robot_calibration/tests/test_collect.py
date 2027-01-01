@@ -13,6 +13,7 @@ from _monitor import Monitor, Stop
 from _planner import first_pass, sheet_pose
 from _routine import Estimate, go_home
 from _session import Session
+from _solver import sheet_yaw
 from fake_bus import FakeBus, FakeClock
 from kinematics import CameraIntrinsics, JointMap, Kinematics, invert, model, pose_matrix
 from test_arm_monitor import REST, Keys, calibration
@@ -153,6 +154,8 @@ def test_new_arm_is_calibrated_from_rest_to_rest_without_touching_anything(tmp_p
     learned = rig.run.estimate
     ticks = np.array([2000.0, 1700, 2300, 2500, 1500])
     off = np.degrees(learned.kinematics.joint_map.angles(ticks) - rig.truth.joint_map.angles(ticks))
+    # The sheet is taken to lie square to the robot, so the pan zero follows the way it was turned.
+    off[0] -= np.degrees(sheet_yaw(rig.T_base_board))
     assert np.abs(off).max() < 0.8, f"zeros not learned: still {off} degrees off"
     assert learned.error_deg <= 3.0
     assert rig.session.meta["estimate"]["error_deg"] == learned.error_deg
