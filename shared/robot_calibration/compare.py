@@ -857,13 +857,47 @@ def figure(robots: list[Robot], result: dict, fig=None):
     return fig
 
 
+def screen_size(fig) -> tuple[int, int] | None:
+    """The screen the figure's window is on, in pixels, where the window toolkit tells."""
+    window = getattr(fig.canvas.manager, "window", None)
+    try:
+        if hasattr(window, "winfo_screenwidth"):  # Tk
+            return window.winfo_screenwidth(), window.winfo_screenheight()
+        if hasattr(window, "screen"):  # Qt
+            area = window.screen().availableGeometry()
+            ratio = window.devicePixelRatioF()
+            return int(area.width() * ratio), int(area.height() * ratio)
+    except Exception:  # noqa: BLE001  an unknown toolkit: the caller keeps its default
+        return None
+    return None
+
+
+def fit_to_window(fig) -> None:
+    """Makes the picture scale with its window: text, lines and dots grow and shrink with it, as
+    if the whole sheet were stretched, instead of staying the size they were first drawn at."""
+
+    def on_resize(event):
+        width, height = event.width, event.height  # pixels
+        if width < 50 or height < 50:
+            return
+        dpi = min(width / FIGURE_SIZE[0], height / FIGURE_SIZE[1])
+        if abs(dpi - fig.dpi) < 0.01 * fig.dpi:
+            return
+        # The same pixels, as more (or fewer) dots per inch of a sheet that stays FIGURE_SIZE in
+        # its tighter direction: setting the size first keeps the window from being resized back.
+        fig.set_size_inches(width / dpi, height / dpi, forward=False)
+        fig.set_dpi(dpi)
+        fig.canvas.draw_idle()
+
+    fig.canvas.mpl_connect("resize_event", on_resize)
+
+
 def open_window():
-    """A figure in a window on the screen, or None (with a word why) where there is no screen."""
+    """A figure in a window on the screen, or None (with a word why) where there is no screen.
+    The window starts at most of the screen and the picture scales with it (fit_to_window)."""
     try:
         import matplotlib.pyplot as plt
 
-        # Small dots: the whole picture, text and all, then fits a laptop screen. The saved
-        # image has its own resolution.
         fig = plt.figure("How alike are our arms?", figsize=FIGURE_SIZE, dpi=64, facecolor="white")
     except Exception as e:  # noqa: BLE001  no display or no toolkit: still save the picture
         print(f"no window ({type(e).__name__}: {e}); the picture is saved only")
@@ -872,6 +906,12 @@ def open_window():
         plt.close(fig)
         print("no screen to open a window on; the picture is saved only")
         return None
+    screen = screen_size(fig)
+    if screen:
+        # Matplotlib draws in points at the figure's dots per inch, and does not learn the
+        # screen's from Tk: at a fixed number a 5K monitor gets hairlines and tiny text.
+        fig.set_dpi(min(0.85 * screen[0] / FIGURE_SIZE[0], 0.8 * screen[1] / FIGURE_SIZE[1]))
+    fit_to_window(fig)
     return fig
 
 
