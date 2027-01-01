@@ -1,0 +1,70 @@
+{
+  "board": {
+    "squares_x": 7,
+    "squares_y": 5,
+    "square_mm": 35.0,
+    "marker_mm": 26.0,
+    "dictionary": "DICT_4X4_50",
+    "version": 2,
+    "measured_width_mm": null,
+    "measured_height_mm": null,
+    "near_squares_y": 3
+  },
+  "layout": {
+    "frame": "board frame: origin at the FAR pattern's top-left outer corner, x right, y towards the robot",
+    "papers_mm": {
+      "letter": [
+        279.4,
+        215.9
+      ],
+      "a4": [
+        297.0,
+        210.0
+      ]
+    },
+    "page_origin_mm": {
+      "letter": {
+        "far": [
+          17.2,
+          13.95
+        ],
+        "near": [
+          17.2,
+          -166.05
+        ]
+      },
+      "a4": {
+        "far": [
+          26.0,
+          11.0
+        ],
+        "near": [
+          26.0,
+          -169.0
+        ]
+      }
+    },
+    "pattern_origins_mm": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        195.0
+      ]
+    ],
+    "joint_line_y_mm": 185.0,
+    "alignment_marks_x_mm": [
+      17.5,
+      122.5,
+      227.5
+    ],
+    "robot_edge_y_mm": 315.0,
+    "tab_mm": {
+      "half_width": 14.0,
+      "length": 45.0
+    },
+    "runner_front_x_in_base_mm": 64.34
+  }
+}
