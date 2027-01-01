@@ -133,7 +133,7 @@ class Run:
         )  # ticks: the same place whatever we learn
         self.views: list[View] = []
         self.trail = [self.hub_ticks]  # goals since the first look-down pose: the way back
-        self.speed, self.slow = args.speed, min(args.speed, 6.0)
+        self.speed, self.slow = args.speed, min(args.speed, 15.0)
         self.initial_speed = args.initial_speed
         self.sheet_reference = None
         self.planner = estimate.planner(calibration, board, seed=args.seed)
@@ -508,8 +508,8 @@ def main() -> int:
     parser.add_argument(
         "--speed",
         type=float,
-        default=10.0,
-        help="top speed of the fastest joint, deg/s (2-200; default 10)",
+        default=50.0,
+        help="top speed of the fastest joint, deg/s (2-200; default 50)",
     )
     parser.add_argument(
         "--initial-speed",
