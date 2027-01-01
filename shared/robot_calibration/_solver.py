@@ -80,7 +80,7 @@ class Prior:
     joint_map: JointMap  # the zeros as assumed
     T_gripper_camera: np.ndarray  # the camera where the CAD model, or the last calibration, has it
     sigma_zero_deg: float = 6.0
-    # Wide: on jon_desk the camera turned out to sit 47 mm from where the CAD model has it, 9° turned.
+    # Wide: on jon_cart the camera turned out to sit 47 mm from where the CAD model has it, 9° turned.
     sigma_camera_deg: float = 10.0
     sigma_camera_m: float = 0.030
     # The sheet lies flat on the table the robot stands on: the plane z = table_z of the base frame.

@@ -190,7 +190,7 @@ def test_joint_that_does_not_follow_trips_the_lag_check():
 
 
 def test_a_soft_servo_at_full_speed_is_not_taken_for_a_blocked_one():
-    # jon_desk, 2026-12-23: at LeRobot's follower gain a joint trails a moving goal by 0.1 s, and
+    # jon_cart, 2026-12-23: at LeRobot's follower gain a joint trails a moving goal by 0.1 s, and
     # elbow_flex stands 3 degrees short of its goal under the arm's weight. At 30 deg/s that made
     # 4.4 degrees of lag in free air, and a run was stopped for it.
     bus, arm, monitor = rig(settings=MonitorSettings(limit_scale=100.0))
@@ -241,7 +241,7 @@ def test_servo_trouble_and_a_silent_bus_freeze_the_arm():
 
 
 def test_one_wrong_health_reading_does_not_freeze_the_arm():
-    # jon_desk, 2026-12-23: wrist_roll answered 73 °C once in a run, and 36 °C before and after.
+    # jon_cart, 2026-12-23: wrist_roll answered 73 °C once in a run, and 36 °C before and after.
     bus, arm, monitor = rig()
     bus.misread = {"Present_Temperature": 73}
     monitor.wait(1.0)

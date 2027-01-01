@@ -2,7 +2,7 @@
 Does not touch any robot: it only reads the files in setups/.
 
     python shared/robot_calibration/compare.py                      # every setup with a kinematics file
-    python shared/robot_calibration/compare.py jon_desk julian_desk
+    python shared/robot_calibration/compare.py jon_cart julian_desk
 
 Recorded data and policies speak LeRobot joint values in degrees. The "simple model" takes those
 as the model's joint angles: zero in the middle of each joint's range. Each arm's kinematics file

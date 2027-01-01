@@ -26,7 +26,7 @@ from common import load_config
 from kinematics import Kinematics
 
 # The setup's kinematics file; LeRobot's file (zeros at mid-range) while there is none.
-kin = Kinematics.for_setup(load_config("jon_desk"))
+kin = Kinematics.for_setup(load_config("jon_cart"))
 # ticks: raw Present_Position of the five arm joints. Metres; base frame x forward, y left, z up.
 T_base_gripper = kin.gripper_pose(ticks)
 tool_point = kin.tcp(ticks)
@@ -87,7 +87,7 @@ part, calibrate your arm and commit its kinematics file.
   `park.py --setup <setup>` then brings it home; `park.py --setup <setup> --release` lets it go limp
   (hold it first). Switching the power off is the last resort: the arm falls.
 - **Speed** is `--speed`, in degrees per second for the fastest joint: default 10, at most 200,
-  which is about what the servos reach (asked for 300, jon_desk's topped out near 200 and the lag
+  which is about what the servos reach (asked for 300, jon_cart's topped out near 200 and the lag
   check stopped the run; at 200 that check is close to its limit, 120 leaves room). The first
   movement of a run (opening the gripper, unfolding to the first look-down pose) has its own
   `--initial-speed`, in the same units: default 6. Most of a run is spent standing still for the pictures, not
@@ -146,7 +146,7 @@ Keep the space the script prints clear, and take the leader arm, cables and cups
   page 2. When no picture showed enough of both pages, the pages are taken as the marks put them.
 - **Overhead camera**: its focal length and where it is in the base frame, from what it saw of
   the sheet during the session. It only ever sees the sheet from one place, and one view of a flat
-  sheet does not make a whole camera calibration: seen at a slant (jon_desk: 27°) it decides one
+  sheet does not make a whole camera calibration: seen at a slant (jon_cart: 27°) it decides one
   focal length and the pose, to about 1 % and 5 mm; the image centre and the lens distortion are
   taken as the middle of the picture and none. A camera that looks squarely down at the sheet
   cannot tell a longer lens from a greater height, and the report says so. The pose goes through

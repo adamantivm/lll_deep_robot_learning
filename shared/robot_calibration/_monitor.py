@@ -103,7 +103,7 @@ class MonitorSettings:
     )  # least deviation that trips, per pitch joint
     gravity_sigmas: float = 6.0
     persist: int = 3  # ticks in a row a current check must fail
-    # Measured on jon_desk at LeRobot's follower gain: a joint trails a moving goal by 95 to 120 ms
+    # Measured on jon_cart at LeRobot's follower gain: a joint trails a moving goal by 95 to 120 ms
     # (3 to 3.6 degrees at 30 deg/s), and shoulder_lift and elbow_flex stand up to 3 degrees short
     # of a goal that does not move, under the arm's weight. The gain is so low that 6 degrees of
     # lag is a push of a few newtons at the gripper: this check is what notices contact first.
@@ -312,7 +312,7 @@ class Monitor:
             complaint = self._complaint(health)
             if complaint:
                 # A servo now and then answers with a wrong voltage or temperature, for one read.
-                # On jon_desk the three wrist servos do: up to +11 °C and -1.2 V at rest, once
+                # On jon_cart the three wrist servos do: up to +11 °C and -1.2 V at rest, once
                 # 73 °C for 36 in the middle of a run, and right again 2 ms later. A real fault is
                 # still there in the median of five readings.
                 readings = [health] + [self.arm.health() for _ in range(4)]

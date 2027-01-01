@@ -56,7 +56,7 @@ from common import ConfigError, config_arg_parser, load_config
 STEPS = ("hold", "unfold", "sweep", "wiggle", "A", "B", "C")
 POSES = {"A": 10, "B": 12}
 WIGGLE_DEG = 3.0
-MAX_SPEED = 200.0  # deg/s: about what the servos reach. Asked for 300, jon_desk's top out near 200
+MAX_SPEED = 200.0  # deg/s: about what the servos reach. Asked for 300, jon_cart's top out near 200
 # and the lag check stops the run
 READY_DEG = 6.0  # zeros known this well (worst case) before the arm goes lower than stage A
 MAX_ROUNDS = 3  # how often stage A may be run before giving up

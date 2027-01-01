@@ -2,7 +2,7 @@
 camera really are. Used by the calibration tools; usable by anything that needs forward kinematics.
 
     from kinematics import Kinematics           # with shared/robot_calibration on sys.path
-    kin = Kinematics.for_setup(load_config("jon_desk"))
+    kin = Kinematics.for_setup(load_config("jon_cart"))
     T_base_gripper = kin.gripper_pose(ticks)    # ticks: raw Present_Position of the five arm joints
 
 Conventions
